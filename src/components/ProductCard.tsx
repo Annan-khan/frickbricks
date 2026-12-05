@@ -46,12 +46,12 @@ export default function ProductCard({ product }: ProductCardProps) {
       </div>
 
       {/* Product Image on Clean Pure White Background */}
-      <Link href={`/products/${product.slug}`} className="w-full flex items-center justify-center py-4 relative">
-        <div className="w-44 h-44 sm:w-52 sm:h-52 relative flex items-center justify-center overflow-hidden bg-white">
+      <Link href={`/products/${product.slug}`} className="w-full flex items-center justify-center pt-2 pb-4 relative">
+        <div className="w-48 h-48 sm:w-56 sm:h-56 relative flex items-center justify-center overflow-hidden bg-white">
           <img
             src={mainImage}
             alt={product.name}
-            className="max-h-full max-w-full object-contain group-hover:scale-105 transition duration-300"
+            className="w-full h-full object-contain scale-[1.15] group-hover:scale-[1.22] transition-transform duration-300"
           />
         </div>
       </Link>

@@ -116,7 +116,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
         {/* Left: Product Images on pure white with discount tag */}
         <div className="lg:col-span-5 space-y-4">
           <div
-            className="bg-white p-6 rounded-xl border border-gray-100 relative flex items-center justify-center overflow-hidden h-80 sm:h-96 cursor-zoom-in select-none"
+            className="bg-white p-3 rounded-xl border border-gray-100 relative flex items-center justify-center overflow-hidden h-80 sm:h-96 cursor-zoom-in select-none"
             onMouseEnter={handleMouseEnter}
             onMouseMove={handleMouseMove}
             onMouseLeave={handleMouseLeave}
@@ -133,7 +133,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
               alt={currentProduct.name}
               className="w-full h-full object-contain origin-center pointer-events-none select-none transition-transform duration-300 ease-out will-change-transform"
               style={{
-                transform: isHover ? 'scale(2)' : 'scale(1)',
+                transform: isHover ? 'scale(2.1)' : 'scale(1.12)',
               }}
             />
           </div>
