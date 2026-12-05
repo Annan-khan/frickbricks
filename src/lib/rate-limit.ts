@@ -90,6 +90,9 @@ export function checkRateLimit(
 }
 
 export function getClientIp(headers: Headers): string {
+  const cfIp = headers.get('cf-connecting-ip')?.trim();
+  if (cfIp) return cfIp;
+
   const forwarded = headers.get('x-forwarded-for');
   if (forwarded) {
     const first = forwarded.split(',')[0]?.trim();
