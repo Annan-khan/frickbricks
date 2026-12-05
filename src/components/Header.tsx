@@ -1,15 +1,28 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Search, ShoppingCart, Mail, Phone } from 'lucide-react';
+import { Search, ShoppingCart, Mail, Phone, Package } from 'lucide-react';
 import { useCart } from '@/lib/cart-context';
+import { getSavedOrderIds, MY_ORDERS_UPDATED_EVENT } from '@/lib/my-orders';
 
 export default function Header() {
   const router = useRouter();
   const { cartCount } = useCart();
   const [searchTerm, setSearchTerm] = useState('');
+  const [orderCount, setOrderCount] = useState(0);
+
+  useEffect(() => {
+    const syncOrderCount = () => setOrderCount(getSavedOrderIds().length);
+    syncOrderCount();
+    window.addEventListener(MY_ORDERS_UPDATED_EVENT, syncOrderCount);
+    window.addEventListener('storage', syncOrderCount);
+    return () => {
+      window.removeEventListener(MY_ORDERS_UPDATED_EVENT, syncOrderCount);
+      window.removeEventListener('storage', syncOrderCount);
+    };
+  }, []);
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -37,8 +50,8 @@ export default function Header() {
               My Wishlist (0)
             </Link>
             <span className="text-gray-300">|</span>
-            <Link href="/track-order" className="text-gray-600 hover:text-red-600 transition">
-              Track Order
+            <Link href="/my-orders" className="text-gray-600 hover:text-red-600 transition font-medium">
+              My Orders{orderCount > 0 ? ` (${orderCount})` : ''}
             </Link>
           </div>
         </div>
@@ -78,7 +91,24 @@ export default function Header() {
         </form>
 
         {/* Action icons */}
-        <div className="flex items-center gap-3 sm:gap-6">
+        <div className="flex items-center gap-3 sm:gap-5">
+          <Link
+            href="/my-orders"
+            className="flex items-center gap-1.5 text-gray-800 hover:text-[#d91e18] transition"
+            aria-label="My Orders"
+            title="My Orders"
+          >
+            <div className="relative">
+              <Package className="w-5 h-5 sm:w-6 sm:h-6 text-gray-700 hover:text-[#d91e18] transition" />
+              {orderCount > 0 && (
+                <span className="absolute -top-2 -right-2 bg-gray-900 text-white text-[10px] font-bold w-4 h-4 rounded-full flex items-center justify-center">
+                  {orderCount}
+                </span>
+              )}
+            </div>
+            <span className="hidden md:inline text-xs font-semibold">My Orders</span>
+          </Link>
+
           <Link
             href="/cart"
             className="flex items-center text-gray-800 hover:text-[#d91e18] relative group"

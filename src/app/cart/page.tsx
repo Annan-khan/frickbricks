@@ -3,7 +3,8 @@
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useCart } from '@/lib/cart-context';
-import { Minus, Plus, Trash2, FolderPlus, ArrowRight, CheckCircle2 } from 'lucide-react';
+import { saveOrderId } from '@/lib/my-orders';
+import { Minus, Plus, Trash2, FolderPlus, ArrowRight, CheckCircle2, Package } from 'lucide-react';
 
 export default function CartPage() {
   const { cart, removeFromCart, updateQuantity, clearCart, cartTotal } = useCart();
@@ -41,6 +42,9 @@ export default function CartPage() {
 
       const data = await res.json();
       if (data.success) {
+        if (data.data?.id) {
+          saveOrderId(data.data.id);
+        }
         setOrderComplete(data.data);
         clearCart();
       } else {
@@ -64,9 +68,20 @@ export default function CartPage() {
             Your order ID is <span className="font-mono font-bold text-[#d91e18]">#{orderComplete.id?.slice(0, 8)}</span>
           </p>
           <p className="text-xs text-gray-500 mt-1">
-            We will contact you at {orderComplete.customerPhone} to confirm shipping.
+            We will contact you at {orderComplete.customerPhone} to confirm shipping. Your order has been saved to{' '}
+            <Link href="/my-orders" className="text-[#d91e18] font-semibold hover:underline">
+              My Orders
+            </Link>
+            .
           </p>
-          <div className="mt-6 flex gap-3">
+          <div className="mt-6 flex flex-wrap justify-center gap-3">
+            <Link
+              href="/my-orders"
+              className="bg-white border-2 border-[#d91e18] text-[#d91e18] px-5 py-2.5 rounded-md font-semibold text-sm hover:bg-red-50 transition inline-flex items-center gap-2"
+            >
+              <Package className="w-4 h-4" />
+              View My Orders
+            </Link>
             <Link
               href="/"
               className="bg-[#d91e18] text-white px-6 py-2.5 rounded-md font-semibold text-sm hover:bg-[#b81410] transition"

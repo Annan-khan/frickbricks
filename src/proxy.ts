@@ -29,7 +29,10 @@ export function proxy(request: NextRequest) {
     bucketKey = `admin-login:${ip}`;
     limit = 10;
     windowMs = 15 * 60_000;
-  } else if (method === 'POST' && (pathname === '/api/orders' || pathname === '/api/upload')) {
+  } else if (
+    method === 'POST' &&
+    (pathname === '/api/orders' || pathname === '/api/orders/lookup' || pathname === '/api/upload')
+  ) {
     bucketKey = `write:${pathname}:${ip}`;
     limit = 20;
   } else if (pathname === '/api/products' && searchParams.has('search')) {
