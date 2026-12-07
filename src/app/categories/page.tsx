@@ -1,7 +1,7 @@
 import React, { Suspense } from 'react';
 import Link from 'next/link';
 import type { Metadata } from 'next';
-import { fetchCategoriesList } from '@/lib/data';
+import { getCategoriesPageData } from '@/lib/data';
 
 export const metadata: Metadata = {
   title: 'Categories | FIGBRICKS',
@@ -9,7 +9,7 @@ export const metadata: Metadata = {
 };
 
 async function CategoriesGrid() {
-  const categories = await fetchCategoriesList();
+  const categories = await getCategoriesPageData();
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-8 bg-white">

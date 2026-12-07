@@ -170,6 +170,21 @@ export async function fetchCategoriesList(fresh = false) {
   );
 }
 
+export async function getCategoriesPageData() {
+  'use cache';
+  cacheTag('categories');
+
+  try {
+    const categories = await fetchCategoriesList();
+    cacheLife('minutes');
+    return categories;
+  } catch (error) {
+    console.error('Categories page fetch error:', error);
+    cacheLife({ stale: 30, revalidate: 5, expire: 60 });
+    return [];
+  }
+}
+
 export async function fetchBannersList(fresh = false) {
   const queryDb = () =>
     prisma.banner.findMany({
