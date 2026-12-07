@@ -24,7 +24,7 @@ export default function ProductCard({ product }: ProductCardProps) {
     <div className="group relative flex flex-col items-center bg-white p-3 pb-4 rounded-xl border border-transparent hover:border-gray-100 hover:shadow-md transition duration-200">
       {/* Discount badge in top-left matching screenshot */}
       {discountPercent && (
-        <span className="absolute top-2 left-2 bg-[#e8f5e9] text-[#2e7d32] text-[11px] font-bold px-2 py-0.5 rounded">
+        <span className="absolute top-2 left-2 z-10 pointer-events-none bg-[#e8f5e9] text-[#2e7d32] text-[11px] font-bold px-2 py-0.5 rounded">
           -{discountPercent}% OFF
         </span>
       )}

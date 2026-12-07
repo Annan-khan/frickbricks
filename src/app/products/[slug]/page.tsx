@@ -48,6 +48,7 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
   const { addToCart } = useCart();
 
   useEffect(() => {
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
     params.then(({ slug }) => {
       fetch(`/api/products/${slug}`)
         .then((res) => res.json())
