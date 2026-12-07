@@ -4,6 +4,7 @@ export interface Category {
   slug: string;
   image?: string | null;
   description?: string | null;
+  order?: number;
   products?: Product[];
   _count?: { products: number };
 }
@@ -20,6 +21,7 @@ export interface Product {
   categoryId: string;
   category?: Category;
   isFeatured?: boolean;
+  order?: number;
 }
 
 export interface Banner {

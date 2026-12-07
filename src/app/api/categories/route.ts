@@ -26,13 +26,17 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { name, image, description } = body;
+    const { name, image, description, order } = body;
 
     if (!name) {
       return NextResponse.json({ success: false, message: 'Name is required' }, { status: 400 });
     }
 
     const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '');
+    const parsedOrder =
+      order !== undefined && order !== '' && Number.isFinite(Number(order))
+        ? Math.trunc(Number(order))
+        : 1000;
 
     const category = await prisma.category.create({
       data: {
@@ -40,14 +44,75 @@ export async function POST(request: Request) {
         slug,
         image: image || null,
         description: description || null,
+        order: parsedOrder,
       },
     });
 
-    invalidateCacheTags(['categories', 'products', 'home'], ['/', '/products']);
+    invalidateCacheTags(['categories', 'products', 'home'], ['/', '/products', '/categories']);
 
     return NextResponse.json({ success: true, data: category });
   } catch (error: any) {
     console.error('Create category error:', error);
+    return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+  }
+}
+
+export async function PUT(request: Request) {
+  const authError = await requireAdmin();
+  if (authError) return authError;
+
+  try {
+    const body = await request.json();
+
+    if (Array.isArray(body?.items)) {
+      const updates = body.items
+        .filter((item: any) => item?.id && Number.isFinite(Number(item.order)))
+        .map((item: any) => ({
+          id: String(item.id),
+          order: Math.trunc(Number(item.order)),
+        }));
+
+      if (updates.length === 0) {
+        return NextResponse.json(
+          { success: false, message: 'Valid category order items required' },
+          { status: 400 }
+        );
+      }
+
+      await prisma.$transaction(
+        updates.map((u: { id: string; order: number }) =>
+          prisma.category.update({
+            where: { id: u.id },
+            data: { order: u.order },
+          })
+        )
+      );
+
+      invalidateCacheTags(['categories', 'products', 'home'], ['/', '/products', '/categories']);
+      return NextResponse.json({ success: true });
+    }
+
+    const { id, name, image, description, order } = body;
+    if (!id) {
+      return NextResponse.json({ success: false, message: 'Category ID required' }, { status: 400 });
+    }
+
+    const updated = await prisma.category.update({
+      where: { id },
+      data: {
+        ...(name && { name }),
+        ...(image !== undefined && { image }),
+        ...(description !== undefined && { description }),
+        ...(order !== undefined &&
+          order !== '' &&
+          Number.isFinite(Number(order)) && { order: Math.trunc(Number(order)) }),
+      },
+    });
+
+    invalidateCacheTags(['categories', 'products', 'home'], ['/', '/products', '/categories']);
+    return NextResponse.json({ success: true, data: updated });
+  } catch (error: any) {
+    console.error('Update category error:', error);
     return NextResponse.json({ success: false, message: error.message }, { status: 500 });
   }
 }
@@ -90,7 +155,7 @@ export async function DELETE(request: Request) {
       });
     });
 
-    invalidateCacheTags(['categories', 'products', 'home'], ['/', '/products']);
+    invalidateCacheTags(['categories', 'products', 'home'], ['/', '/products', '/categories']);
 
     return NextResponse.json({ success: true, message: 'Category deleted successfully' });
   } catch (error: any) {

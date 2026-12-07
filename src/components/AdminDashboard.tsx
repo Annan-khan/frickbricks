@@ -13,7 +13,9 @@ import {
   RefreshCw,
   CheckCircle,
   AlertCircle,
-  LogOut
+  LogOut,
+  ArrowUp,
+  ArrowDown
 } from 'lucide-react';
 import { Product, Category, Banner } from '@/types';
 
@@ -29,7 +31,7 @@ export default function AdminDashboard() {
   const [message, setMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
   // Form states
-  const [newCat, setNewCat] = useState({ name: '', image: '', description: '' });
+  const [newCat, setNewCat] = useState({ name: '', image: '', description: '', order: '' });
   const [newProduct, setNewProduct] = useState({
     name: '',
     description: '',
@@ -38,10 +40,13 @@ export default function AdminDashboard() {
     stock: '',
     categoryId: '',
     images: [] as string[],
-    isFeatured: false
+    isFeatured: false,
+    order: ''
   });
   const [newBanner, setNewBanner] = useState({ title: '', imageUrl: '', linkUrl: '', order: 0 });
   const [uploadingImage, setUploadingImage] = useState(false);
+  const [productCategoryFilter, setProductCategoryFilter] = useState<string>('all');
+  const [savingOrder, setSavingOrder] = useState(false);
 
   const showMsg = (text: string, type: 'success' | 'error' = 'success') => {
     setMessage({ type, text });
@@ -129,7 +134,7 @@ export default function AdminDashboard() {
       const data = await res.json();
       if (data.success) {
         showMsg(`Category "${newCat.name}" created!`);
-        setNewCat({ name: '', image: '', description: '' });
+        setNewCat({ name: '', image: '', description: '', order: '' });
         loadAllData();
       } else {
         showMsg(data.message, 'error');
@@ -181,7 +186,8 @@ export default function AdminDashboard() {
           stock: '',
           categoryId: '',
           images: [],
-          isFeatured: false
+          isFeatured: false,
+          order: ''
         });
         loadAllData();
       } else {
@@ -209,6 +215,148 @@ export default function AdminDashboard() {
       }
     } catch (err) {
       showMsg('Failed to update stock', 'error');
+    }
+  };
+
+  // Update Single Category Priority Order
+  const handleUpdateCategoryOrder = async (id: string, newOrder: number) => {
+    const normalized = Number.isFinite(newOrder) ? Math.trunc(newOrder) : 1000;
+    const target = categories.find((c) => c.id === id);
+    if (target && (target.order ?? 1000) === normalized) return;
+
+    try {
+      const res = await fetch('/api/categories', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, order: normalized })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setCategories((prev) =>
+          prev
+            .map((c) => (c.id === id ? { ...c, order: normalized } : c))
+            .sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000))
+        );
+        showMsg('Category priority order updated');
+      } else {
+        showMsg(data.message || 'Failed to update category order', 'error');
+      }
+    } catch {
+      showMsg('Failed to update category order', 'error');
+    }
+  };
+
+  // Move Category Up / Down in Priority Order
+  const handleMoveCategory = async (index: number, direction: -1 | 1) => {
+    if (savingOrder) return;
+    const targetIndex = index + direction;
+    if (targetIndex < 0 || targetIndex >= categories.length) return;
+
+    const reordered = [...categories];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(targetIndex, 0, moved);
+
+    const itemsPayload = reordered.map((cat, idx) => ({ id: cat.id, order: idx + 1 }));
+    const updatedList = reordered.map((cat, idx) => ({ ...cat, order: idx + 1 }));
+
+    setCategories(updatedList);
+    setSavingOrder(true);
+    try {
+      const res = await fetch('/api/categories', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: itemsPayload })
+      });
+      const data = await res.json();
+      if (data.success) {
+        showMsg('Category order saved');
+      } else {
+        showMsg(data.message || 'Failed to save category order', 'error');
+        loadAllData();
+      }
+    } catch {
+      showMsg('Failed to save category order', 'error');
+      loadAllData();
+    } finally {
+      setSavingOrder(false);
+    }
+  };
+
+  // Update Single Product Priority Order
+  const handleUpdateProductOrder = async (id: string, newOrder: number) => {
+    const normalized = Number.isFinite(newOrder) ? Math.trunc(newOrder) : 1000;
+    const target = products.find((p) => p.id === id);
+    if (target && (target.order ?? 1000) === normalized) return;
+
+    try {
+      const res = await fetch('/api/products', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id, order: normalized })
+      });
+      const data = await res.json();
+      if (data.success) {
+        setProducts((prev) =>
+          prev
+            .map((p) => (p.id === id ? { ...p, order: normalized } : p))
+            .sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000))
+        );
+        showMsg('Product priority order updated');
+      } else {
+        showMsg(data.message || 'Failed to update product order', 'error');
+      }
+    } catch {
+      showMsg('Failed to update product order', 'error');
+    }
+  };
+
+  // Move Product Up / Down Within Its Category
+  const handleMoveProductInCategory = async (product: Product, direction: -1 | 1) => {
+    if (savingOrder) return;
+    const sameCategory = products
+      .filter((p) => p.categoryId === product.categoryId)
+      .sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000));
+
+    const currentIndex = sameCategory.findIndex((p) => p.id === product.id);
+    const targetIndex = currentIndex + direction;
+    if (currentIndex === -1 || targetIndex < 0 || targetIndex >= sameCategory.length) return;
+
+    const reordered = [...sameCategory];
+    const [moved] = reordered.splice(currentIndex, 1);
+    reordered.splice(targetIndex, 0, moved);
+
+    const orderById = new Map<string, number>();
+    const itemsPayload = reordered.map((p, idx) => {
+      const nextOrder = idx + 1;
+      orderById.set(p.id, nextOrder);
+      return { id: p.id, order: nextOrder };
+    });
+
+    setProducts((prev) =>
+      prev
+        .map((p) => (orderById.has(p.id) ? { ...p, order: orderById.get(p.id)! } : p))
+        .sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000))
+    );
+
+    setSavingOrder(true);
+    try {
+      const res = await fetch('/api/products', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ items: itemsPayload })
+      });
+      const data = await res.json();
+      if (data.success) {
+        showMsg('Product order inside category saved');
+      } else {
+        showMsg(data.message || 'Failed to save product order', 'error');
+        loadAllData();
+      }
+    } catch {
+      showMsg('Failed to save product order', 'error');
+      loadAllData();
+    } finally {
+      setSavingOrder(false);
     }
   };
 
@@ -478,6 +626,19 @@ export default function AdminDashboard() {
                 />
               </div>
 
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Priority Order (1 = First, Optional)
+                </label>
+                <input
+                  type="number"
+                  placeholder="e.g. 1, 2, 3..."
+                  value={newProduct.order}
+                  onChange={(e) => setNewProduct({ ...newProduct, order: e.target.value })}
+                  className="w-full p-2.5 border border-gray-300 rounded-md text-sm text-gray-900 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#d91e18] focus:border-[#d91e18]" style={{ color: '#111827', backgroundColor: '#ffffff' }}
+                />
+              </div>
+
               {/* Upload Image Input */}
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">Upload Product Image</label>
@@ -526,15 +687,39 @@ export default function AdminDashboard() {
             </form>
           </div>
 
-          {/* Product List Table with Stock Controls */}
+          {/* Product List Table with Stock & Priority Controls */}
           <div className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm">
-            <div className="p-4 bg-gray-50 border-b border-gray-200 font-bold text-xs text-gray-700 uppercase tracking-wider">
-              Existing Products Catalog
+            <div className="p-4 bg-gray-50 border-b border-gray-200 flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="font-bold text-xs text-gray-700 uppercase tracking-wider">
+                  Existing Products Catalog
+                </div>
+                <p className="text-[11px] text-gray-500 mt-0.5">
+                  Filter by category to reorder products inside it with ↑ / ↓, or edit Order # directly (lower number shows first).
+                </p>
+              </div>
+              <div className="flex items-center gap-2">
+                <label className="text-xs font-semibold text-gray-700">Filter Category:</label>
+                <select
+                  value={productCategoryFilter}
+                  onChange={(e) => setProductCategoryFilter(e.target.value)}
+                  className="px-2.5 py-1.5 border border-gray-300 rounded-md text-xs font-medium text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#d91e18]"
+                  style={{ color: '#111827', backgroundColor: '#ffffff' }}
+                >
+                  <option value="all">All Categories ({products.length})</option>
+                  {categories.map((c) => (
+                    <option key={c.id} value={c.id}>
+                      {c.name} ({products.filter((p) => p.categoryId === c.id).length})
+                    </option>
+                  ))}
+                </select>
+              </div>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-gray-600">
                 <thead className="bg-gray-100 text-gray-700 uppercase font-semibold">
                   <tr>
+                    <th className="p-3">Priority Order</th>
                     <th className="p-3">Image</th>
                     <th className="p-3">Name</th>
                     <th className="p-3">Category</th>
@@ -545,57 +730,108 @@ export default function AdminDashboard() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-gray-100">
-                  {products.map((p) => (
-                    <tr key={p.id} className="hover:bg-gray-50">
-                      <td className="p-3">
-                        <div className="w-10 h-10 rounded border bg-white p-0.5 flex items-center justify-center">
-                          <img
-                            src={p.images?.[0] || '/uploads/media_1794749390582_47ddaf52.jpg'}
-                            alt=""
-                            className="max-h-full max-w-full object-contain"
-                          />
-                        </div>
-                      </td>
-                      <td className="p-3 font-semibold text-gray-900">{p.name}</td>
-                      <td className="p-3">{p.category?.name || 'General'}</td>
-                      <td className="p-3 font-bold text-gray-900">৳ {p.price}</td>
-                      <td className="p-3">
-                        <div className="flex items-center gap-1.5">
-                          <input
-                            type="number"
-                            defaultValue={p.stock}
-                            onBlur={(e) => handleUpdateStock(p.id, parseInt(e.target.value) || 0)}
-                            className="w-16 p-1.5 border border-gray-300 rounded text-sm font-semibold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#d91e18]" style={{ color: '#111827', backgroundColor: '#ffffff' }}
-                          />
-                          <span className="text-[10px] text-gray-400">units</span>
-                        </div>
-                      </td>
-                      <td className="p-3">
-                        {p.stock > 0 ? (
-                          <span className="bg-emerald-50 text-emerald-600 px-2 py-0.5 rounded text-[10px] font-bold">
-                            In Stock
-                          </span>
-                        ) : (
-                          <span className="bg-red-50 text-red-600 px-2 py-0.5 rounded text-[10px] font-bold">
-                            Out of Stock
-                          </span>
-                        )}
-                      </td>
-                      <td className="p-3 text-right">
-                        <button
-                          onClick={() => handleDeleteProduct(p.id)}
-                          className="text-red-500 hover:text-red-700 p-1"
-                          title="Delete Product"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                  {products.length === 0 && (
+                  {(productCategoryFilter === 'all'
+                    ? products
+                    : products.filter((p) => p.categoryId === productCategoryFilter)
+                  ).map((p) => {
+                    const catProducts = products.filter((item) => item.categoryId === p.categoryId);
+                    const catIdx = catProducts.findIndex((item) => item.id === p.id);
+
+                    return (
+                      <tr key={p.id} className="hover:bg-gray-50">
+                        <td className="p-3">
+                          <div className="flex items-center gap-1">
+                            <button
+                              type="button"
+                              disabled={savingOrder || catIdx <= 0}
+                              onClick={() => handleMoveProductInCategory(p, -1)}
+                              className="p-1 rounded border border-gray-200 bg-white text-gray-600 hover:text-[#d91e18] hover:border-[#d91e18] disabled:opacity-30 disabled:cursor-not-allowed transition"
+                              title="Move Up in Category"
+                            >
+                              <ArrowUp className="w-3.5 h-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              disabled={savingOrder || catIdx === -1 || catIdx >= catProducts.length - 1}
+                              onClick={() => handleMoveProductInCategory(p, 1)}
+                              className="p-1 rounded border border-gray-200 bg-white text-gray-600 hover:text-[#d91e18] hover:border-[#d91e18] disabled:opacity-30 disabled:cursor-not-allowed transition"
+                              title="Move Down in Category"
+                            >
+                              <ArrowDown className="w-3.5 h-3.5" />
+                            </button>
+                            <input
+                              key={`${p.id}-${p.order ?? 1000}`}
+                              type="number"
+                              defaultValue={p.order ?? 1000}
+                              onBlur={(e) =>
+                                handleUpdateProductOrder(p.id, parseInt(e.target.value, 10))
+                              }
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') {
+                                  (e.currentTarget as HTMLInputElement).blur();
+                                }
+                              }}
+                              className="w-16 p-1 border border-gray-300 rounded text-xs font-semibold text-gray-900 bg-white text-center focus:outline-none focus:ring-2 focus:ring-[#d91e18]"
+                              style={{ color: '#111827', backgroundColor: '#ffffff' }}
+                              title="Lower number shows first"
+                            />
+                          </div>
+                        </td>
+                        <td className="p-3">
+                          <div className="w-10 h-10 rounded border bg-white p-0.5 flex items-center justify-center">
+                            <img
+                              src={p.images?.[0] || '/uploads/media_1794749390582_47ddaf52.jpg'}
+                              alt=""
+                              className="max-h-full max-w-full object-contain"
+                            />
+                          </div>
+                        </td>
+                        <td className="p-3 font-semibold text-gray-900">{p.name}</td>
+                        <td className="p-3">{p.category?.name || 'General'}</td>
+                        <td className="p-3 font-bold text-gray-900">৳ {p.price}</td>
+                        <td className="p-3">
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type="number"
+                              defaultValue={p.stock}
+                              onBlur={(e) => handleUpdateStock(p.id, parseInt(e.target.value) || 0)}
+                              className="w-16 p-1.5 border border-gray-300 rounded text-sm font-semibold text-gray-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#d91e18]" style={{ color: '#111827', backgroundColor: '#ffffff' }}
+                            />
+                            <span className="text-[10px] text-gray-400">units</span>
+                          </div>
+                        </td>
+                        <td className="p-3">
+                          {p.stock > 0 ? (
+                            <span className="bg-emerald-50 text-emerald-600 px-2 py-0.5 rounded text-[10px] font-bold">
+                              In Stock
+                            </span>
+                          ) : (
+                            <span className="bg-red-50 text-red-600 px-2 py-0.5 rounded text-[10px] font-bold">
+                              Out of Stock
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-3 text-right">
+                          <button
+                            onClick={() => handleDeleteProduct(p.id)}
+                            className="text-red-500 hover:text-red-700 p-1"
+                            title="Delete Product"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {(productCategoryFilter === 'all'
+                    ? products
+                    : products.filter((p) => p.categoryId === productCategoryFilter)
+                  ).length === 0 && (
                     <tr>
-                      <td colSpan={7} className="p-6 text-center text-gray-400">
-                        No products created yet. Add your first product above!
+                      <td colSpan={8} className="p-6 text-center text-gray-400">
+                        {products.length === 0
+                          ? 'No products created yet. Add your first product above!'
+                          : 'No products in this category yet.'}
                       </td>
                     </tr>
                   )}
@@ -658,6 +894,19 @@ export default function AdminDashboard() {
                 />
               </div>
 
+              <div>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Priority Order (1 = First, Optional)
+                </label>
+                <input
+                  type="number"
+                  placeholder="e.g. 1, 2, 3..."
+                  value={newCat.order}
+                  onChange={(e) => setNewCat({ ...newCat, order: e.target.value })}
+                  className="w-full p-2.5 border border-gray-300 rounded-md text-sm text-gray-900 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#d91e18] focus:border-[#d91e18]" style={{ color: '#111827', backgroundColor: '#ffffff' }}
+                />
+              </div>
+
               <button
                 type="submit"
                 className="bg-[#d91e18] hover:bg-[#b81410] text-white px-5 py-2.5 rounded text-xs font-bold transition shadow-sm"
@@ -668,36 +917,93 @@ export default function AdminDashboard() {
           </div>
 
           {/* Categories Grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
-            {categories.map((c) => (
-              <div key={c.id} className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm flex flex-col justify-between">
-                <div className="h-28 bg-black relative flex items-center justify-center">
-                  {c.image ? (
-                    <img src={c.image} alt={c.name} className="w-full h-full object-cover opacity-80" />
-                  ) : (
-                    <span className="text-white font-bold text-sm">{c.name}</span>
-                  )}
-                  <span className="absolute bottom-2 left-2 bg-black/60 text-white text-[10px] px-2 py-0.5 rounded">
-                    Slug: {c.slug}
-                  </span>
-                </div>
-                <div className="p-3 flex items-center justify-between">
-                  <div>
-                    <h3 className="font-bold text-sm text-gray-900">{c.name}</h3>
-                    <p className="text-[11px] text-gray-500">
-                      {c._count?.products ?? 0} products
-                    </p>
+          <div>
+            <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-bold text-gray-900">
+                Categories Priority Order
+              </h3>
+              <span className="text-xs text-gray-500">
+                Lower Order # shows first on the storefront & homepage sections. Use ↑ / ↓ to reorder.
+              </span>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+              {categories.map((c, idx) => (
+                <div key={c.id} className="bg-white rounded-xl border border-gray-200 overflow-hidden shadow-sm flex flex-col justify-between">
+                  <div className="h-28 bg-black relative flex items-center justify-center">
+                    {c.image ? (
+                      <img src={c.image} alt={c.name} className="w-full h-full object-cover opacity-80" />
+                    ) : (
+                      <span className="text-white font-bold text-sm">{c.name}</span>
+                    )}
+                    <span className="absolute top-2 left-2 bg-[#d91e18] text-white text-[10px] font-bold px-2 py-0.5 rounded">
+                      #{idx + 1}
+                    </span>
+                    <span className="absolute bottom-2 left-2 bg-black/60 text-white text-[10px] px-2 py-0.5 rounded">
+                      Slug: {c.slug}
+                    </span>
                   </div>
-                  <button
-                    onClick={() => handleDeleteCategory(c.id)}
-                    className="text-red-500 hover:text-red-700 p-1"
-                    title="Delete Category"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+                  <div className="p-3 space-y-2.5">
+                    <div className="flex items-center justify-between">
+                      <div>
+                        <h3 className="font-bold text-sm text-gray-900">{c.name}</h3>
+                        <p className="text-[11px] text-gray-500">
+                          {c._count?.products ?? 0} products
+                        </p>
+                      </div>
+                      <button
+                        onClick={() => handleDeleteCategory(c.id)}
+                        className="text-red-500 hover:text-red-700 p-1"
+                        title="Delete Category"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+
+                    <div className="pt-2 border-t border-gray-100 flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          disabled={savingOrder || idx === 0}
+                          onClick={() => handleMoveCategory(idx, -1)}
+                          className="p-1.5 rounded border border-gray-200 bg-white text-gray-600 hover:text-[#d91e18] hover:border-[#d91e18] disabled:opacity-30 disabled:cursor-not-allowed transition"
+                          title="Move Earlier"
+                        >
+                          <ArrowUp className="w-3.5 h-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          disabled={savingOrder || idx === categories.length - 1}
+                          onClick={() => handleMoveCategory(idx, 1)}
+                          className="p-1.5 rounded border border-gray-200 bg-white text-gray-600 hover:text-[#d91e18] hover:border-[#d91e18] disabled:opacity-30 disabled:cursor-not-allowed transition"
+                          title="Move Later"
+                        >
+                          <ArrowDown className="w-3.5 h-3.5" />
+                        </button>
+                      </div>
+                      <div className="flex items-center gap-1.5">
+                        <span className="text-[11px] text-gray-500 font-medium">Order:</span>
+                        <input
+                          key={`${c.id}-${c.order ?? 1000}`}
+                          type="number"
+                          defaultValue={c.order ?? 1000}
+                          onBlur={(e) =>
+                            handleUpdateCategoryOrder(c.id, parseInt(e.target.value, 10))
+                          }
+                          onKeyDown={(e) => {
+                            if (e.key === 'Enter') {
+                              (e.currentTarget as HTMLInputElement).blur();
+                            }
+                          }}
+                          className="w-16 p-1 border border-gray-300 rounded text-xs font-semibold text-gray-900 bg-white text-center focus:outline-none focus:ring-2 focus:ring-[#d91e18]"
+                          style={{ color: '#111827', backgroundColor: '#ffffff' }}
+                          title="Lower number shows first"
+                        />
+                      </div>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            ))}
+              ))}
+            </div>
           </div>
         </div>
       )}

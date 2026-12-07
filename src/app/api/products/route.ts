@@ -38,7 +38,7 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { name, description, price, oldPrice, stock, images, categoryId, isFeatured } = body;
+    const { name, description, price, oldPrice, stock, images, categoryId, isFeatured, order } = body;
 
     if (!name || price === undefined || !categoryId) {
       return NextResponse.json(
@@ -48,6 +48,10 @@ export async function POST(request: Request) {
     }
 
     const slug = `${name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)+/g, '')}-${Date.now().toString().slice(-4)}`;
+    const parsedOrder =
+      order !== undefined && order !== '' && Number.isFinite(Number(order))
+        ? Math.trunc(Number(order))
+        : 1000;
 
     const product = await prisma.product.create({
       data: {
@@ -60,6 +64,7 @@ export async function POST(request: Request) {
         images: Array.isArray(images) ? images : [],
         categoryId,
         isFeatured: Boolean(isFeatured),
+        order: parsedOrder,
       },
       include: { category: true },
     });
@@ -79,7 +84,38 @@ export async function PUT(request: Request) {
 
   try {
     const body = await request.json();
-    const { id, name, description, price, oldPrice, stock, images, categoryId, isFeatured } = body;
+
+    if (Array.isArray(body?.items)) {
+      const updates = body.items
+        .filter((item: any) => item?.id && Number.isFinite(Number(item.order)))
+        .map((item: any) => ({
+          id: String(item.id),
+          order: Math.trunc(Number(item.order)),
+        }));
+
+      if (updates.length === 0) {
+        return NextResponse.json(
+          { success: false, message: 'Valid product order items required' },
+          { status: 400 }
+        );
+      }
+
+      const updatedProducts = await prisma.$transaction(
+        updates.map((u: { id: string; order: number }) =>
+          prisma.product.update({
+            where: { id: u.id },
+            data: { order: u.order },
+            select: { slug: true },
+          })
+        )
+      );
+
+      const slugTags = updatedProducts.map((p) => `product:${p.slug}`);
+      invalidateCacheTags(['products', 'categories', 'home', ...slugTags], ['/', '/products']);
+      return NextResponse.json({ success: true });
+    }
+
+    const { id, name, description, price, oldPrice, stock, images, categoryId, isFeatured, order } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, message: 'Product ID required' }, { status: 400 });
@@ -96,6 +132,9 @@ export async function PUT(request: Request) {
         ...(images !== undefined && { images }),
         ...(categoryId && { categoryId }),
         ...(isFeatured !== undefined && { isFeatured }),
+        ...(order !== undefined &&
+          order !== '' &&
+          Number.isFinite(Number(order)) && { order: Math.trunc(Number(order)) }),
       },
       include: { category: true },
     });

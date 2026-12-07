@@ -29,7 +29,7 @@ export async function getHomeCatalogData(): Promise<HomeCatalogData> {
       async () => {
         const [categories, banners, products] = await Promise.all([
           prisma.category.findMany({
-            orderBy: { createdAt: 'desc' },
+            orderBy: [{ order: 'asc' }, { createdAt: 'desc' }],
           }),
           prisma.banner.findMany({
             where: { isActive: true },
@@ -41,7 +41,7 @@ export async function getHomeCatalogData(): Promise<HomeCatalogData> {
                 select: { id: true, name: true, slug: true },
               },
             },
-            orderBy: { createdAt: 'desc' },
+            orderBy: [{ order: 'asc' }, { createdAt: 'desc' }],
           }),
         ]);
 
@@ -92,7 +92,7 @@ export async function fetchProductsList(params: {
     return prisma.product.findMany({
       where,
       include: { category: true },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ order: 'asc' }, { createdAt: 'desc' }],
     });
   };
 
@@ -121,6 +121,7 @@ export async function fetchProductBySlug(slug: string, fresh = false) {
           include: {
             products: {
               where: { NOT: { slug } },
+              orderBy: [{ order: 'asc' }, { createdAt: 'desc' }],
               take: 4,
             },
           },
@@ -151,7 +152,7 @@ export async function fetchCategoriesList(fresh = false) {
           select: { products: true },
         },
       },
-      orderBy: { createdAt: 'desc' },
+      orderBy: [{ order: 'asc' }, { createdAt: 'desc' }],
     });
 
   if (fresh) {

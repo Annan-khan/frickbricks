@@ -13,6 +13,7 @@ model Category {
   slug        String    @unique
   image       String?   // Banner or thumbnail for category
   description String?
+  order       Int       @default(1000)
   products    Product[]
   createdAt   DateTime  @default(now())
   updatedAt   DateTime  @updatedAt
@@ -30,6 +31,7 @@ model Product {
   categoryId  String
   category    Category    @relation(fields: [categoryId], references: [id], onDelete: Cascade)
   isFeatured  Boolean     @default(false)
+  order       Int         @default(1000)
   createdAt   DateTime    @default(now())
   updatedAt   DateTime    @updatedAt
   OrderItem   OrderItem[]
