@@ -38,11 +38,34 @@ export async function POST(request: Request) {
 
   try {
     const body = await request.json();
-    const { name, description, price, oldPrice, stock, images, categoryId, isFeatured, order } = body;
+    const {
+      name,
+      description,
+      price,
+      oldPrice,
+      stock,
+      images,
+      categoryId,
+      categoryIds,
+      isFeatured,
+      order,
+    } = body;
 
-    if (!name || price === undefined || !categoryId) {
+    const normalizedCategoryIds = Array.from(
+      new Set<string>(
+        [
+          ...(Array.isArray(categoryIds) ? categoryIds : []),
+          ...(categoryId ? [categoryId] : []),
+        ]
+          .filter((id): id is string => typeof id === 'string')
+          .map((id) => id.trim())
+          .filter(Boolean)
+      )
+    );
+
+    if (!name || price === undefined || normalizedCategoryIds.length === 0) {
       return NextResponse.json(
-        { success: false, message: 'Name, price, and category are required' },
+        { success: false, message: 'Name, price, and at least one category are required' },
         { status: 400 }
       );
     }
@@ -62,11 +85,14 @@ export async function POST(request: Request) {
         oldPrice: oldPrice ? parseFloat(oldPrice) : null,
         stock: parseInt(stock) || 0,
         images: Array.isArray(images) ? images : [],
-        categoryId,
+        categoryId: normalizedCategoryIds[0],
+        categories: {
+          connect: normalizedCategoryIds.map((id) => ({ id })),
+        },
         isFeatured: Boolean(isFeatured),
         order: parsedOrder,
       },
-      include: { category: true },
+      include: { category: true, categories: true },
     });
 
     invalidateCacheTags(['products', 'categories', 'home'], ['/', '/products']);
@@ -115,10 +141,40 @@ export async function PUT(request: Request) {
       return NextResponse.json({ success: true });
     }
 
-    const { id, name, description, price, oldPrice, stock, images, categoryId, isFeatured, order } = body;
+    const {
+      id,
+      name,
+      description,
+      price,
+      oldPrice,
+      stock,
+      images,
+      categoryId,
+      categoryIds,
+      isFeatured,
+      order,
+    } = body;
 
     if (!id) {
       return NextResponse.json({ success: false, message: 'Product ID required' }, { status: 400 });
+    }
+
+    let nextCategoryIds: string[] | undefined;
+    if (Array.isArray(categoryIds)) {
+      nextCategoryIds = Array.from(
+        new Set(
+          categoryIds
+            .filter((cid: unknown): cid is string => typeof cid === 'string')
+            .map((cid) => cid.trim())
+            .filter(Boolean)
+        )
+      );
+      if (nextCategoryIds.length === 0) {
+        return NextResponse.json(
+          { success: false, message: 'Select at least one category' },
+          { status: 400 }
+        );
+      }
     }
 
     const updated = await prisma.product.update({
@@ -130,13 +186,20 @@ export async function PUT(request: Request) {
         ...(oldPrice !== undefined && { oldPrice: oldPrice ? parseFloat(oldPrice) : null }),
         ...(stock !== undefined && { stock: parseInt(stock) }),
         ...(images !== undefined && { images }),
-        ...(categoryId && { categoryId }),
+        ...(nextCategoryIds
+          ? {
+              categoryId: nextCategoryIds[0],
+              categories: { set: nextCategoryIds.map((cid) => ({ id: cid })) },
+            }
+          : categoryId
+          ? { categoryId }
+          : {}),
         ...(isFeatured !== undefined && { isFeatured }),
         ...(order !== undefined &&
           order !== '' &&
           Number.isFinite(Number(order)) && { order: Math.trunc(Number(order)) }),
       },
-      include: { category: true },
+      include: { category: true, categories: true },
     });
 
     invalidateCacheTags(

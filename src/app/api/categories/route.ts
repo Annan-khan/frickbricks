@@ -130,26 +130,47 @@ export async function DELETE(request: Request) {
     }
 
     await prisma.$transaction(async (tx) => {
-      // Find all products in this category
-      const products = await tx.product.findMany({
-        where: { categoryId: id },
-        select: { id: true },
+      // Find all products whose primary or secondary category matches `id`
+      const relatedProducts = await tx.product.findMany({
+        where: {
+          OR: [{ categoryId: id }, { categories: { some: { id } } }],
+        },
+        select: {
+          id: true,
+          categoryId: true,
+          categories: { select: { id: true } },
+        },
       });
-      const productIds = products.map((p) => p.id);
 
-      if (productIds.length > 0) {
-        // Delete order items for all products in this category first
+      const exclusiveProductIds: string[] = [];
+
+      for (const prod of relatedProducts) {
+        const remainingCatIds = Array.from(
+          new Set([prod.categoryId, ...prod.categories.map((c) => c.id)])
+        ).filter((cid) => cid !== id);
+
+        if (remainingCatIds.length > 0) {
+          await tx.product.update({
+            where: { id: prod.id },
+            data: {
+              ...(prod.categoryId === id ? { categoryId: remainingCatIds[0] } : {}),
+              categories: { disconnect: { id } },
+            },
+          });
+        } else {
+          exclusiveProductIds.push(prod.id);
+        }
+      }
+
+      if (exclusiveProductIds.length > 0) {
         await tx.orderItem.deleteMany({
-          where: { productId: { in: productIds } },
+          where: { productId: { in: exclusiveProductIds } },
         });
-
-        // Delete all products in this category
         await tx.product.deleteMany({
-          where: { categoryId: id },
+          where: { id: { in: exclusiveProductIds } },
         });
       }
 
-      // Delete the category itself
       await tx.category.delete({
         where: { id },
       });

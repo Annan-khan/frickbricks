@@ -262,12 +262,31 @@ export default function ProductDetailPage({ params }: { params: Promise<{ slug: 
 
           <div className="text-xs text-gray-500 pt-3 border-t border-gray-100">
             Category:{' '}
-            <Link
-              href={`/products?category=${currentProduct.category?.slug}`}
-              className="text-[#d91e18] font-medium hover:underline"
-            >
-              {currentProduct.category?.name || 'General'}
-            </Link>
+            {(() => {
+              const cats = [
+                ...(currentProduct.category ? [currentProduct.category] : []),
+                ...(Array.isArray(currentProduct.categories) ? currentProduct.categories : []),
+              ].filter(
+                (cat, index, self) =>
+                  cat?.slug && self.findIndex((c) => c.slug === cat.slug) === index
+              );
+
+              if (cats.length === 0) {
+                return <span className="text-gray-700 font-medium">General</span>;
+              }
+
+              return cats.map((cat, idx) => (
+                <React.Fragment key={cat.slug}>
+                  {idx > 0 && ', '}
+                  <Link
+                    href={`/products?category=${cat.slug}`}
+                    className="text-[#d91e18] font-medium hover:underline"
+                  >
+                    {cat.name}
+                  </Link>
+                </React.Fragment>
+              ));
+            })()}
           </div>
 
           {currentProduct.description && (

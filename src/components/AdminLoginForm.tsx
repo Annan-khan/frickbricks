@@ -4,7 +4,11 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { Lock, AlertCircle } from 'lucide-react';
 
-export default function AdminLoginForm() {
+interface AdminLoginFormProps {
+  onSuccess?: () => void;
+}
+
+export default function AdminLoginForm({ onSuccess }: AdminLoginFormProps) {
   const router = useRouter();
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -25,7 +29,11 @@ export default function AdminLoginForm() {
       const data = await res.json();
       if (res.ok && data.success) {
         setPassword('');
-        router.refresh();
+        if (onSuccess) {
+          onSuccess();
+        } else {
+          router.refresh();
+        }
       } else {
         setError(data.message || 'Invalid password');
       }

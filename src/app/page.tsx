@@ -35,7 +35,10 @@ async function HomeCatalog() {
     .map((cat) => ({
       ...cat,
       products: products.filter(
-        (p) => p.categoryId === cat.id || p.category?.slug === cat.slug
+        (p) =>
+          p.categoryId === cat.id ||
+          p.category?.slug === cat.slug ||
+          p.categories?.some((c: any) => c.id === cat.id || c.slug === cat.slug)
       ),
     }))
     .filter((cat) => cat.products.length > 0);

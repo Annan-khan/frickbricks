@@ -40,6 +40,9 @@ export async function getHomeCatalogData(): Promise<HomeCatalogData> {
               category: {
                 select: { id: true, name: true, slug: true },
               },
+              categories: {
+                select: { id: true, name: true, slug: true },
+              },
             },
             orderBy: [{ order: 'asc' }, { createdAt: 'desc' }],
           }),
@@ -75,23 +78,32 @@ export async function fetchProductsList(params: {
   const featured = Boolean(params.featured);
 
   const queryDb = () => {
-    const where: any = {};
+    const andFilters: any[] = [];
     if (categorySlug) {
-      where.category = { slug: categorySlug };
+      andFilters.push({
+        OR: [
+          { category: { slug: categorySlug } },
+          { categories: { some: { slug: categorySlug } } },
+        ],
+      });
     }
     if (search) {
-      where.OR = [
-        { name: { contains: search, mode: 'insensitive' } },
-        { description: { contains: search, mode: 'insensitive' } },
-      ];
+      andFilters.push({
+        OR: [
+          { name: { contains: search, mode: 'insensitive' } },
+          { description: { contains: search, mode: 'insensitive' } },
+        ],
+      });
     }
     if (featured) {
-      where.isFeatured = true;
+      andFilters.push({ isFeatured: true });
     }
+
+    const where = andFilters.length > 0 ? { AND: andFilters } : {};
 
     return prisma.product.findMany({
       where,
-      include: { category: true },
+      include: { category: true, categories: true },
       orderBy: [{ order: 'asc' }, { createdAt: 'desc' }],
     });
   };
@@ -113,21 +125,41 @@ export async function fetchProductsList(params: {
 }
 
 export async function fetchProductBySlug(slug: string, fresh = false) {
-  const queryDb = () =>
-    prisma.product.findUnique({
+  const queryDb = async () => {
+    const product = await prisma.product.findUnique({
       where: { slug },
       include: {
-        category: {
-          include: {
-            products: {
-              where: { NOT: { slug } },
-              orderBy: [{ order: 'asc' }, { createdAt: 'desc' }],
-              take: 4,
-            },
-          },
-        },
+        category: true,
+        categories: true,
       },
     });
+
+    if (!product) return null;
+
+    const allCategoryIds = Array.from(
+      new Set([product.categoryId, ...product.categories.map((c) => c.id)])
+    );
+
+    const related = await prisma.product.findMany({
+      where: {
+        NOT: { slug },
+        OR: [
+          { categoryId: { in: allCategoryIds } },
+          { categories: { some: { id: { in: allCategoryIds } } } },
+        ],
+      },
+      orderBy: [{ order: 'asc' }, { createdAt: 'desc' }],
+      take: 4,
+    });
+
+    return {
+      ...product,
+      category: {
+        ...product.category,
+        products: related,
+      },
+    };
+  };
 
   if (fresh) {
     return queryDb();
@@ -145,15 +177,26 @@ export async function fetchProductBySlug(slug: string, fresh = false) {
 }
 
 export async function fetchCategoriesList(fresh = false) {
-  const queryDb = () =>
-    prisma.category.findMany({
+  const queryDb = async () => {
+    const rows = await prisma.category.findMany({
       include: {
-        _count: {
-          select: { products: true },
-        },
+        products: { select: { id: true } },
+        listedProducts: { select: { id: true } },
       },
       orderBy: [{ order: 'asc' }, { createdAt: 'desc' }],
     });
+
+    return rows.map(({ products, listedProducts, ...cat }) => {
+      const uniqueProductIds = new Set([
+        ...products.map((p) => p.id),
+        ...listedProducts.map((p) => p.id),
+      ]);
+      return {
+        ...cat,
+        _count: { products: uniqueProductIds.size },
+      };
+    });
+  };
 
   if (fresh) {
     return queryDb();

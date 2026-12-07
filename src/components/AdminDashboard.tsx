@@ -15,13 +15,31 @@ import {
   AlertCircle,
   LogOut,
   ArrowUp,
-  ArrowDown
+  ArrowDown,
+  Lock
 } from 'lucide-react';
 import { Product, Category, Banner } from '@/types';
 
-export default function AdminDashboard() {
+interface AdminDashboardProps {
+  onLock?: () => void;
+}
+
+function getProductCategoryIds(product: Product): string[] {
+  return Array.from(
+    new Set([
+      ...(product.categoryId ? [product.categoryId] : []),
+      ...(Array.isArray(product.categories) ? product.categories.map((c) => c.id) : []),
+    ])
+  ).filter(Boolean);
+}
+
+function productInCategory(product: Product, categoryId: string): boolean {
+  return getProductCategoryIds(product).includes(categoryId);
+}
+
+export default function AdminDashboard({ onLock }: AdminDashboardProps) {
   const router = useRouter();
-  const [activeTab, setActiveTab] = useState<'products' | 'categories' | 'banners' | 'orders'>('products');
+  const [activeTab, setActiveTab] = useState<'products' | 'categories' | 'banners' | 'orders' | 'security'>('products');
 
   const [categories, setCategories] = useState<Category[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
@@ -38,7 +56,7 @@ export default function AdminDashboard() {
     price: '',
     oldPrice: '',
     stock: '',
-    categoryId: '',
+    categoryIds: [] as string[],
     images: [] as string[],
     isFeatured: false,
     order: ''
@@ -47,6 +65,14 @@ export default function AdminDashboard() {
   const [uploadingImage, setUploadingImage] = useState(false);
   const [productCategoryFilter, setProductCategoryFilter] = useState<string>('all');
   const [savingOrder, setSavingOrder] = useState(false);
+  const [editingCategoriesId, setEditingCategoriesId] = useState<string | null>(null);
+  const [editingCategoryIds, setEditingCategoryIds] = useState<string[]>([]);
+  const [passwordForm, setPasswordForm] = useState({
+    currentPassword: '',
+    newPassword: '',
+    confirmPassword: '',
+  });
+  const [updatingPassword, setUpdatingPassword] = useState(false);
 
   const showMsg = (text: string, type: 'success' | 'error' = 'success') => {
     setMessage({ type, text });
@@ -64,7 +90,11 @@ export default function AdminDashboard() {
       ]);
 
       if (oResp.status === 401) {
-        router.refresh();
+        if (onLock) {
+          onLock();
+        } else {
+          router.refresh();
+        }
         return;
       }
 
@@ -161,11 +191,21 @@ export default function AdminDashboard() {
     }
   };
 
+  // Toggle category checkbox for new product
+  const toggleNewProductCategory = (catId: string) => {
+    setNewProduct((prev) => ({
+      ...prev,
+      categoryIds: prev.categoryIds.includes(catId)
+        ? prev.categoryIds.filter((id) => id !== catId)
+        : [...prev.categoryIds, catId],
+    }));
+  };
+
   // Add Product Handler
   const handleAddProduct = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newProduct.name || !newProduct.price || !newProduct.categoryId) {
-      showMsg('Please fill in required fields (Name, Price, Category)', 'error');
+    if (!newProduct.name || !newProduct.price || newProduct.categoryIds.length === 0) {
+      showMsg('Please fill in required fields (Name, Price, and at least 1 Category)', 'error');
       return;
     }
 
@@ -173,7 +213,10 @@ export default function AdminDashboard() {
       const res = await fetch('/api/products', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(newProduct)
+        body: JSON.stringify({
+          ...newProduct,
+          categoryId: newProduct.categoryIds[0],
+        })
       });
       const data = await res.json();
       if (data.success) {
@@ -184,7 +227,7 @@ export default function AdminDashboard() {
           price: '',
           oldPrice: '',
           stock: '',
-          categoryId: '',
+          categoryIds: [],
           images: [],
           isFeatured: false,
           order: ''
@@ -195,6 +238,35 @@ export default function AdminDashboard() {
       }
     } catch (err) {
       showMsg('Error adding product', 'error');
+    }
+  };
+
+  // Save edited multi-categories on an existing product
+  const handleSaveProductCategories = async (productId: string) => {
+    if (editingCategoryIds.length === 0) {
+      showMsg('Please select at least one category', 'error');
+      return;
+    }
+
+    try {
+      const res = await fetch('/api/products', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: productId,
+          categoryIds: editingCategoryIds,
+        })
+      });
+      const data = await res.json();
+      if (data.success && data.data) {
+        setProducts((prev) => prev.map((p) => (p.id === productId ? data.data : p)));
+        setEditingCategoriesId(null);
+        showMsg('Product categories updated');
+      } else {
+        showMsg(data.message || 'Failed to update categories', 'error');
+      }
+    } catch {
+      showMsg('Failed to update product categories', 'error');
     }
   };
 
@@ -313,8 +385,9 @@ export default function AdminDashboard() {
   // Move Product Up / Down Within Its Category
   const handleMoveProductInCategory = async (product: Product, direction: -1 | 1) => {
     if (savingOrder) return;
+    const activeCatId = productCategoryFilter !== 'all' ? productCategoryFilter : product.categoryId;
     const sameCategory = products
-      .filter((p) => p.categoryId === product.categoryId)
+      .filter((p) => productInCategory(p, activeCatId))
       .sort((a, b) => (a.order ?? 1000) - (b.order ?? 1000));
 
     const currentIndex = sameCategory.findIndex((p) => p.id === product.id);
@@ -443,9 +516,63 @@ export default function AdminDashboard() {
     }
   };
 
+  // Delete Order
+  const handleDeleteOrder = async (id: string) => {
+    if (!confirm('Delete this order permanently?')) return;
+    try {
+      const res = await fetch(`/api/orders?id=${id}`, { method: 'DELETE' });
+      const data = await res.json();
+      if (data.success) {
+        setOrders((prev) => prev.filter((o) => o.id !== id));
+        showMsg('Order deleted');
+      } else {
+        showMsg(data.message || 'Failed to delete order', 'error');
+      }
+    } catch (err: any) {
+      showMsg(err?.message || 'Failed to delete order', 'error');
+    }
+  };
+
+  // Update Admin Password
+  const handleUpdatePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (passwordForm.newPassword.trim().length < 6) {
+      showMsg('New password must be at least 6 characters', 'error');
+      return;
+    }
+    if (passwordForm.newPassword.trim() !== passwordForm.confirmPassword.trim()) {
+      showMsg('New password and confirmation do not match', 'error');
+      return;
+    }
+
+    setUpdatingPassword(true);
+    try {
+      const res = await fetch('/api/admin/password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(passwordForm),
+      });
+      const data = await res.json();
+      if (data.success) {
+        setPasswordForm({ currentPassword: '', newPassword: '', confirmPassword: '' });
+        showMsg('Admin login password updated successfully!');
+      } else {
+        showMsg(data.message || 'Failed to update password', 'error');
+      }
+    } catch {
+      showMsg('Failed to update password', 'error');
+    } finally {
+      setUpdatingPassword(false);
+    }
+  };
+
   const handleLogout = async () => {
     await fetch('/api/admin/logout', { method: 'POST' });
-    router.refresh();
+    if (onLock) {
+      onLock();
+    } else {
+      router.refresh();
+    }
   };
 
   return (
@@ -547,6 +674,18 @@ export default function AdminDashboard() {
           <ShoppingBag className="w-4 h-4" />
           Orders ({orders.length})
         </button>
+
+        <button
+          onClick={() => setActiveTab('security')}
+          className={`py-3 px-5 text-xs sm:text-sm font-bold border-b-2 whitespace-nowrap flex items-center gap-2 transition ${
+            activeTab === 'security'
+              ? 'border-[#d91e18] text-[#d91e18]'
+              : 'border-transparent text-gray-500 hover:text-gray-700'
+          }`}
+        >
+          <Lock className="w-4 h-4" />
+          Admin Password
+        </button>
       </div>
 
       {/* TAB 1: PRODUCTS & STOCK MANAGEMENT */}
@@ -573,20 +712,33 @@ export default function AdminDashboard() {
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-gray-700 mb-1">Category *</label>
-                <select
-                  required
-                  value={newProduct.categoryId}
-                  onChange={(e) => setNewProduct({ ...newProduct, categoryId: e.target.value })}
-                  className="w-full p-2.5 border border-gray-300 rounded-md text-sm text-gray-900 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#d91e18] focus:border-[#d91e18]" style={{ color: '#111827', backgroundColor: '#ffffff' }}
-                >
-                  <option value="">Select a category</option>
-                  {categories.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.name}
-                    </option>
-                  ))}
-                </select>
+                <label className="block text-xs font-semibold text-gray-700 mb-1">
+                  Categories * <span className="text-gray-400 font-normal">({newProduct.categoryIds.length} selected)</span>
+                </label>
+                <div className="border border-gray-300 rounded-md p-2 bg-white max-h-32 overflow-y-auto flex flex-wrap gap-1.5">
+                  {categories.length === 0 ? (
+                    <span className="text-xs text-gray-400 p-1">Create a category first</span>
+                  ) : (
+                    categories.map((c) => {
+                      const selected = newProduct.categoryIds.includes(c.id);
+                      return (
+                        <button
+                          key={c.id}
+                          type="button"
+                          onClick={() => toggleNewProductCategory(c.id)}
+                          className={`px-2.5 py-1 rounded text-xs font-semibold border transition cursor-pointer ${
+                            selected
+                              ? 'bg-[#d91e18] text-white border-[#d91e18]'
+                              : 'bg-gray-50 text-gray-700 border-gray-200 hover:border-gray-400'
+                          }`}
+                        >
+                          {selected ? '✓ ' : '+ '}
+                          {c.name}
+                        </button>
+                      );
+                    })
+                  )}
+                </div>
               </div>
 
               <div>
@@ -709,7 +861,7 @@ export default function AdminDashboard() {
                   <option value="all">All Categories ({products.length})</option>
                   {categories.map((c) => (
                     <option key={c.id} value={c.id}>
-                      {c.name} ({products.filter((p) => p.categoryId === c.id).length})
+                      {c.name} ({products.filter((p) => productInCategory(p, c.id)).length})
                     </option>
                   ))}
                 </select>
@@ -722,7 +874,7 @@ export default function AdminDashboard() {
                     <th className="p-3">Priority Order</th>
                     <th className="p-3">Image</th>
                     <th className="p-3">Name</th>
-                    <th className="p-3">Category</th>
+                    <th className="p-3">Categories</th>
                     <th className="p-3">Price</th>
                     <th className="p-3">Stock Quantity</th>
                     <th className="p-3">Status</th>
@@ -732,10 +884,13 @@ export default function AdminDashboard() {
                 <tbody className="divide-y divide-gray-100">
                   {(productCategoryFilter === 'all'
                     ? products
-                    : products.filter((p) => p.categoryId === productCategoryFilter)
+                    : products.filter((p) => productInCategory(p, productCategoryFilter))
                   ).map((p) => {
-                    const catProducts = products.filter((item) => item.categoryId === p.categoryId);
+                    const activeCatId = productCategoryFilter !== 'all' ? productCategoryFilter : p.categoryId;
+                    const catProducts = products.filter((item) => productInCategory(item, activeCatId));
                     const catIdx = catProducts.findIndex((item) => item.id === p.id);
+                    const assignedCatIds = getProductCategoryIds(p);
+                    const isEditingCats = editingCategoriesId === p.id;
 
                     return (
                       <tr key={p.id} className="hover:bg-gray-50">
@@ -787,7 +942,78 @@ export default function AdminDashboard() {
                           </div>
                         </td>
                         <td className="p-3 font-semibold text-gray-900">{p.name}</td>
-                        <td className="p-3">{p.category?.name || 'General'}</td>
+                        <td className="p-3">
+                          {isEditingCats ? (
+                            <div className="space-y-1.5 min-w-[180px]">
+                              <div className="flex flex-wrap gap-1">
+                                {categories.map((c) => {
+                                  const checked = editingCategoryIds.includes(c.id);
+                                  return (
+                                    <button
+                                      key={c.id}
+                                      type="button"
+                                      onClick={() =>
+                                        setEditingCategoryIds((prev) =>
+                                          checked ? prev.filter((id) => id !== c.id) : [...prev, c.id]
+                                        )
+                                      }
+                                      className={`px-2 py-0.5 rounded text-[10px] font-semibold border transition ${
+                                        checked
+                                          ? 'bg-[#d91e18] text-white border-[#d91e18]'
+                                          : 'bg-gray-50 text-gray-700 border-gray-200'
+                                      }`}
+                                    >
+                                      {checked ? '✓ ' : '+ '}
+                                      {c.name}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                              <div className="flex items-center gap-1.5">
+                                <button
+                                  type="button"
+                                  onClick={() => handleSaveProductCategories(p.id)}
+                                  className="px-2 py-0.5 bg-emerald-600 text-white rounded text-[10px] font-bold hover:bg-emerald-700"
+                                >
+                                  Save
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingCategoriesId(null)}
+                                  className="px-2 py-0.5 bg-gray-100 text-gray-600 rounded text-[10px] font-semibold hover:bg-gray-200"
+                                >
+                                  Cancel
+                                </button>
+                              </div>
+                            </div>
+                          ) : (
+                            <div className="flex flex-wrap items-center gap-1">
+                              {assignedCatIds.map((cid) => {
+                                const catObj =
+                                  categories.find((c) => c.id === cid) ||
+                                  (p.category?.id === cid ? p.category : undefined);
+                                return (
+                                  <span
+                                    key={cid}
+                                    className="bg-gray-100 text-gray-700 px-2 py-0.5 rounded text-[10px] font-medium"
+                                  >
+                                    {catObj?.name || 'Category'}
+                                  </span>
+                                );
+                              })}
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  setEditingCategoriesId(p.id);
+                                  setEditingCategoryIds(assignedCatIds);
+                                }}
+                                className="text-[10px] text-[#d91e18] font-semibold hover:underline ml-1"
+                              >
+                                Edit
+                              </button>
+                            </div>
+                          )}
+                        </td>
                         <td className="p-3 font-bold text-gray-900">৳ {p.price}</td>
                         <td className="p-3">
                           <div className="flex items-center gap-1.5">
@@ -825,7 +1051,7 @@ export default function AdminDashboard() {
                   })}
                   {(productCategoryFilter === 'all'
                     ? products
-                    : products.filter((p) => p.categoryId === productCategoryFilter)
+                    : products.filter((p) => productInCategory(p, productCategoryFilter))
                   ).length === 0 && (
                     <tr>
                       <td colSpan={8} className="p-6 text-center text-gray-400">
@@ -1123,6 +1349,7 @@ export default function AdminDashboard() {
                   <th className="p-3">Total Amount</th>
                   <th className="p-3">Status</th>
                   <th className="p-3">Date</th>
+                  <th className="p-3 text-right">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -1163,11 +1390,21 @@ export default function AdminDashboard() {
                     <td className="p-3 text-[11px] text-gray-400">
                       {new Date(o.createdAt).toLocaleDateString()}
                     </td>
+                    <td className="p-3 text-right">
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteOrder(o.id)}
+                        className="text-red-500 hover:text-red-700 p-1"
+                        title="Delete Order"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </td>
                   </tr>
                 ))}
                 {orders.length === 0 && (
                   <tr>
-                    <td colSpan={8} className="p-6 text-center text-gray-400">
+                    <td colSpan={9} className="p-6 text-center text-gray-400">
                       No customer orders yet.
                     </td>
                   </tr>
@@ -1175,6 +1412,84 @@ export default function AdminDashboard() {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* TAB 5: ADMIN PASSWORD & SECURITY */}
+      {activeTab === 'security' && (
+        <div className="max-w-md bg-white p-6 rounded-xl border border-gray-200 shadow-sm space-y-4">
+          <div>
+            <h2 className="text-base font-bold text-gray-900 flex items-center gap-2">
+              <Lock className="w-4 h-4 text-[#d91e18]" />
+              Change Admin Login Password
+            </h2>
+            <p className="text-xs text-gray-500 mt-1">
+              For security, `/admin` always asks for this password on every visit or page refresh. Updating your password invalidates any older sessions immediately.
+            </p>
+          </div>
+
+          <form onSubmit={handleUpdatePassword} className="space-y-4">
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Current Password *
+              </label>
+              <input
+                type="password"
+                required
+                value={passwordForm.currentPassword}
+                onChange={(e) =>
+                  setPasswordForm({ ...passwordForm, currentPassword: e.target.value })
+                }
+                placeholder="Enter current password"
+                className="w-full p-2.5 border border-gray-300 rounded-md text-sm text-gray-900 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#d91e18] focus:border-[#d91e18]"
+                style={{ color: '#111827', backgroundColor: '#ffffff' }}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                New Password * <span className="text-gray-400 font-normal">(min 6 characters)</span>
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={passwordForm.newPassword}
+                onChange={(e) =>
+                  setPasswordForm({ ...passwordForm, newPassword: e.target.value })
+                }
+                placeholder="Enter new password"
+                className="w-full p-2.5 border border-gray-300 rounded-md text-sm text-gray-900 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#d91e18] focus:border-[#d91e18]"
+                style={{ color: '#111827', backgroundColor: '#ffffff' }}
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-gray-700 mb-1">
+                Confirm New Password *
+              </label>
+              <input
+                type="password"
+                required
+                minLength={6}
+                value={passwordForm.confirmPassword}
+                onChange={(e) =>
+                  setPasswordForm({ ...passwordForm, confirmPassword: e.target.value })
+                }
+                placeholder="Re-enter new password"
+                className="w-full p-2.5 border border-gray-300 rounded-md text-sm text-gray-900 bg-white placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-[#d91e18] focus:border-[#d91e18]"
+                style={{ color: '#111827', backgroundColor: '#ffffff' }}
+              />
+            </div>
+
+            <button
+              type="submit"
+              disabled={updatingPassword}
+              className="bg-[#d91e18] hover:bg-[#b81410] text-white px-5 py-2.5 rounded text-xs font-bold transition shadow-sm disabled:opacity-50"
+            >
+              {updatingPassword ? 'Updating...' : 'Update Password'}
+            </button>
+          </form>
         </div>
       )}
     </div>

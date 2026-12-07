@@ -20,6 +20,7 @@ export interface Product {
   images: string[];
   categoryId: string;
   category?: Category;
+  categories?: Category[];
   isFeatured?: boolean;
   order?: number;
 }

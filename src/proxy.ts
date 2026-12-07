@@ -24,9 +24,12 @@ export function proxy(request: NextRequest) {
   let limit = 180;
   let windowMs = 60_000;
 
-  if (method === 'POST' && pathname === '/api/admin/login') {
-    // Strict brute-force protection on admin login: 10 attempts per 15 minutes per IP
-    bucketKey = `admin-login:${ip}`;
+  if (
+    method === 'POST' &&
+    (pathname === '/api/admin/login' || pathname === '/api/admin/password')
+  ) {
+    // Strict brute-force protection on admin auth: 10 attempts per 15 minutes per IP
+    bucketKey = `admin-auth:${pathname}:${ip}`;
     limit = 10;
     windowMs = 15 * 60_000;
   } else if (
