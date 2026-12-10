@@ -61,9 +61,10 @@ model Order {
   customerName String
   customerEmail String
   customerPhone String
-  address     String
-  city        String?
-  notes       String?
+  address        String
+  city           String?
+  deliveryCharge Float       @default(0)
+  notes          String?
   totalAmount Float
   status      OrderStatus @default(PENDING)
   items       OrderItem[]
