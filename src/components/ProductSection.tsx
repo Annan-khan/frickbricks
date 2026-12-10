@@ -30,8 +30,9 @@ export default function ProductSection({ title, categorySlug, products }: Produc
 
   return (
     <section className="max-w-7xl mx-auto px-4 py-8 bg-white border-b border-gray-100 last:border-none">
-      <div className="flex items-center justify-center mb-6">
-        <h2 className="text-xl sm:text-2xl font-bold text-gray-900 text-center">
+      <div className="flex items-center justify-between mb-6">
+        <div className="w-20"></div>
+        <h2 className="text-xl sm:text-2xl font-bold text-gray-900 text-center flex-1">
           <Link
             href={`/products?category=${categorySlug}`}
             className="hover:text-[#d91e18] transition"
@@ -39,6 +40,25 @@ export default function ProductSection({ title, categorySlug, products }: Produc
             {title}
           </Link>
         </h2>
+        <div className="w-20 flex justify-end">
+          {products.length > 4 && (
+            <button
+              type="button"
+              onClick={() => setShowAll((prev) => !prev)}
+              className={`text-xs sm:text-sm font-semibold text-gray-700 hover:text-[#d91e18] flex items-center gap-0.5 transition cursor-pointer ${toggleBtnVisibility}`}
+            >
+              {showAll ? (
+                <>
+                  Show Less <ChevronUp className="w-4 h-4" />
+                </>
+              ) : (
+                <>
+                  View All <ChevronRight className="w-4 h-4" />
+                </>
+              )}
+            </button>
+          )}
+        </div>
       </div>
 
       <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4 sm:gap-6 bg-white">
@@ -58,26 +78,6 @@ export default function ProductSection({ title, categorySlug, products }: Produc
           );
         })}
       </div>
-
-      {products.length > 4 && (
-        <div className={`mt-5 flex justify-end ${toggleBtnVisibility}`}>
-          <button
-            type="button"
-            onClick={() => setShowAll((prev) => !prev)}
-            className="text-xs sm:text-sm font-semibold text-gray-700 hover:text-[#d91e18] border border-gray-200 hover:border-[#d91e18] bg-white px-4 py-1.5 rounded-md inline-flex items-center gap-1 transition cursor-pointer"
-          >
-            {showAll ? (
-              <>
-                Show Less <ChevronUp className="w-4 h-4" />
-              </>
-            ) : (
-              <>
-                View All <ChevronRight className="w-4 h-4" />
-              </>
-            )}
-          </button>
-        </div>
-      )}
     </section>
   );
 }
