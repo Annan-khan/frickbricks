@@ -7,6 +7,7 @@ import ScrollToTop from '@/components/ScrollToTop';
 import { CartProvider } from '@/lib/cart-context';
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://www.figbricks.com'),
   title: 'FIGBRICKS | Collectible Minifigs of Fictional Characters',
   description: 'Buy customized anime, comic, movie and superhero minifigures online at Figbricks.',
 };
