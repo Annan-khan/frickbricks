@@ -17,7 +17,7 @@ export const DELIVERY_OPTIONS: DeliveryOption[] = [
   {
     key: 'dhaka_sub',
     label: 'Dhaka Sub',
-    description: 'Dhaka Sub-urban Area',
+    description: 'Dhaka Sub-urban Area (Savar, Narayanganj, Keraniganj)',
     charge: 80,
   },
   {

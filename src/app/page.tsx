@@ -1,4 +1,6 @@
 import React, { Suspense } from 'react';
+import Link from 'next/link';
+import { ShoppingBag, ArrowRight } from 'lucide-react';
 import HeroBanner from '@/components/HeroBanner';
 import CategoriesList from '@/components/CategoriesList';
 import ProductSection from '@/components/ProductSection';
@@ -47,6 +49,18 @@ async function HomeCatalog() {
     <div className="w-full bg-white pb-16">
       {/* 1. Hero Banner Slider */}
       <HeroBanner banners={banners} />
+
+      {/* Shop by Products CTA */}
+      <div className="max-w-7xl mx-auto px-4 pt-6 pb-2 flex justify-center">
+        <Link
+          href="/products"
+          className="inline-flex items-center gap-2 bg-[#d91e18] hover:bg-[#b81410] !text-white font-bold text-sm px-6 py-2.5 rounded-md shadow-sm transition active:scale-95"
+        >
+          <ShoppingBag className="w-4 h-4" />
+          Shop by Products
+          <ArrowRight className="w-4 h-4" />
+        </Link>
+      </div>
 
       {/* 2. Categories Row */}
       <CategoriesList categories={categories} />

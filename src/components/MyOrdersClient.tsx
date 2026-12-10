@@ -444,7 +444,7 @@ export default function MyOrdersClient() {
                     </div>
                     <div className="flex items-start gap-1.5 text-gray-600">
                       <MapPin className="w-3.5 h-3.5 text-gray-400 shrink-0 mt-0.5" />
-                      <span>
+                      <span className="break-words whitespace-pre-wrap leading-relaxed">
                         {order.address}
                         {order.city ? `, ${order.city}` : ''}
                       </span>
