@@ -3,15 +3,20 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Search, ShoppingCart, Mail, Phone, Package } from 'lucide-react';
+import { Search, ShoppingCart, Mail, Phone, Package, Menu } from 'lucide-react';
 import { useCart } from '@/lib/cart-context';
 import { getSavedOrderIds, MY_ORDERS_UPDATED_EVENT } from '@/lib/my-orders';
+import { Category } from '@/types';
+import CategoriesSidebar from './CategoriesSidebar';
 
 export default function Header() {
   const router = useRouter();
   const { cartCount } = useCart();
   const [searchTerm, setSearchTerm] = useState('');
   const [orderCount, setOrderCount] = useState(0);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [loadingCategories, setLoadingCategories] = useState(false);
 
   useEffect(() => {
     const syncOrderCount = () => setOrderCount(getSavedOrderIds().length);
@@ -23,6 +28,32 @@ export default function Header() {
       window.removeEventListener('storage', syncOrderCount);
     };
   }, []);
+
+  const loadCategories = async () => {
+    setLoadingCategories(true);
+    try {
+      const res = await fetch('/api/categories');
+      const data = await res.json();
+      if (data.success && Array.isArray(data.data)) {
+        setCategories(data.data);
+      }
+    } catch {
+      // Ignore transient network errors
+    } finally {
+      setLoadingCategories(false);
+    }
+  };
+
+  useEffect(() => {
+    loadCategories();
+  }, []);
+
+  const handleOpenSidebar = () => {
+    setSidebarOpen(true);
+    if (categories.length === 0) {
+      loadCategories();
+    }
+  };
 
   const handleSearch = (e: React.FormEvent) => {
     e.preventDefault();
@@ -41,9 +72,13 @@ export default function Header() {
               <Mail className="w-3.5 h-3.5 text-gray-500" />
               <span className="text-gray-600">figbrickss@gmail.com</span>
             </a>
-            <div className="hidden sm:flex items-center gap-1.5">
+            <a
+              href="tel:+8801625256699"
+              className="hidden sm:flex items-center gap-1.5 text-gray-600 hover:text-red-600 transition"
+            >
               <Phone className="w-3.5 h-3.5 text-gray-500" />
-            </div>
+              <span>01625256699</span>
+            </a>
           </div>
           <div className="flex items-center gap-4">
             <Link href="/wishlist" className="text-gray-600 hover:text-red-600 transition">
@@ -58,18 +93,31 @@ export default function Header() {
       </div>
 
       {/* Main Nav Bar */}
-      <div className="max-w-7xl mx-auto px-4 py-3 sm:py-4 flex items-center justify-between gap-4 bg-white">
-        {/* Brand Logo */}
-        <Link href="/" className="flex items-center">
-          <span className="text-2xl sm:text-3xl font-black tracking-wider text-[#d91e18] uppercase hover:opacity-90">
-            FIGBRICKS
-          </span>
-        </Link>
+      <div className="max-w-7xl mx-auto px-3 sm:px-4 py-3 sm:py-4 flex items-center justify-between gap-2 sm:gap-4 bg-white">
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <button
+            type="button"
+            onClick={handleOpenSidebar}
+            className="p-2 rounded-md border border-gray-200 text-gray-700 hover:text-[#d91e18] hover:border-[#d91e18] transition flex items-center gap-1.5 cursor-pointer"
+            aria-label="Open Categories Sidebar"
+            title="Browse Categories"
+          >
+            <Menu className="w-5 h-5" />
+            <span className="hidden lg:inline text-xs font-bold">Categories</span>
+          </button>
+
+          {/* Brand Logo */}
+          <Link href="/" className="flex items-center">
+            <span className="text-xl sm:text-3xl font-black tracking-wider text-[#d91e18] uppercase hover:opacity-90">
+              FIGBRICKS
+            </span>
+          </Link>
+        </div>
 
         {/* Search Bar (Red border, matching screenshot) */}
         <form
           onSubmit={handleSearch}
-          className="flex-1 max-w-2xl relative mx-2 sm:mx-6"
+          className="flex-1 max-w-2xl relative mx-1 sm:mx-4"
         >
           <div className="relative flex items-center">
             <input
@@ -123,6 +171,12 @@ export default function Header() {
           </Link>
         </div>
       </div>
+      <CategoriesSidebar
+        open={sidebarOpen}
+        onClose={() => setSidebarOpen(false)}
+        categories={categories}
+        loading={loadingCategories}
+      />
     </header>
   );
 }

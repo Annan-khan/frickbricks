@@ -38,6 +38,7 @@ interface CustomerOrder {
   customerPhone: string;
   address: string;
   city: string | null;
+  deliveryCharge?: number;
   notes: string | null;
   totalAmount: number;
   status: OrderStatus;
@@ -448,6 +449,12 @@ export default function MyOrdersClient() {
                         {order.city ? `, ${order.city}` : ''}
                       </span>
                     </div>
+                    {typeof order.deliveryCharge === 'number' && order.deliveryCharge > 0 && (
+                      <div className="text-gray-500">
+                        Delivery Charge:{' '}
+                        <span className="font-semibold text-gray-800">৳ {order.deliveryCharge}</span>
+                      </div>
+                    )}
                     <div className="pt-1 border-t border-gray-200 text-gray-500">
                       Payment: <span className="font-semibold text-gray-800">Cash on Delivery / bKash on delivery</span>
                     </div>

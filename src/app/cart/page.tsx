@@ -4,21 +4,25 @@ import React, { useState } from 'react';
 import Link from 'next/link';
 import { useCart } from '@/lib/cart-context';
 import { saveOrderId } from '@/lib/my-orders';
+import { DELIVERY_OPTIONS, DeliveryZoneKey, getDeliveryOption } from '@/lib/delivery';
 import { Minus, Plus, Trash2, FolderPlus, ArrowRight, CheckCircle2, Package } from 'lucide-react';
 
 export default function CartPage() {
   const { cart, removeFromCart, updateQuantity, clearCart, cartTotal } = useCart();
   const [checkoutOpen, setCheckoutOpen] = useState(false);
+  const [deliveryZone, setDeliveryZone] = useState<DeliveryZoneKey>('dhaka');
   const [formData, setFormData] = useState({
     customerName: '',
     customerPhone: '',
     customerEmail: '',
     address: '',
-    city: 'Dhaka',
     notes: '',
   });
   const [submitting, setSubmitting] = useState(false);
   const [orderComplete, setOrderComplete] = useState<any>(null);
+
+  const selectedDelivery = getDeliveryOption(deliveryZone);
+  const grandTotal = cartTotal + selectedDelivery.charge;
 
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -31,7 +35,9 @@ export default function CartPage() {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           ...formData,
-          totalAmount: cartTotal,
+          city: selectedDelivery.label,
+          deliveryZone: selectedDelivery.key,
+          totalAmount: grandTotal,
           items: cart.map((i) => ({
             productId: i.productId,
             quantity: i.quantity,
@@ -196,14 +202,51 @@ export default function CartPage() {
             <span className="text-gray-900 font-semibold">৳ {cartTotal}</span>
           </div>
 
+          <div className="space-y-2">
+            <label className="block text-xs font-bold uppercase text-gray-700">
+              Select Delivery Area
+            </label>
+            <div className="space-y-2">
+              {DELIVERY_OPTIONS.map((opt) => {
+                const isSelected = deliveryZone === opt.key;
+                return (
+                  <label
+                    key={opt.key}
+                    className={`flex items-center justify-between p-2.5 rounded-lg border text-xs cursor-pointer transition ${
+                      isSelected
+                        ? 'border-[#d91e18] bg-red-50/60 text-gray-900'
+                        : 'border-gray-200 bg-white text-gray-700 hover:border-gray-300'
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5">
+                      <input
+                        type="radio"
+                        name="deliveryZone"
+                        value={opt.key}
+                        checked={isSelected}
+                        onChange={() => setDeliveryZone(opt.key)}
+                        className="accent-[#d91e18]"
+                      />
+                      <div>
+                        <span className="font-semibold block">{opt.label}</span>
+                        <span className="text-[11px] text-gray-500">{opt.description}</span>
+                      </div>
+                    </div>
+                    <span className="font-bold text-gray-900">৳ {opt.charge}</span>
+                  </label>
+                );
+              })}
+            </div>
+          </div>
+
           <div className="flex justify-between text-sm text-gray-600">
-            <span>Estimated Delivery</span>
-            <span className="text-emerald-600 font-medium">Free</span>
+            <span>Delivery ({selectedDelivery.label})</span>
+            <span className="text-gray-900 font-semibold">৳ {selectedDelivery.charge}</span>
           </div>
 
           <div className="flex justify-between text-base font-extrabold text-gray-900 pt-3 border-t border-gray-100">
             <span>Total</span>
-            <span className="text-[#d91e18]">৳ {cartTotal}</span>
+            <span className="text-[#d91e18]">৳ {grandTotal}</span>
           </div>
 
           {!checkoutOpen ? (

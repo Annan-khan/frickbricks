@@ -1358,7 +1358,15 @@ export default function AdminDashboard({ onLock }: AdminDashboardProps) {
                     <td className="p-3 font-mono font-bold text-[#d91e18]">#{o.id.slice(0, 8)}</td>
                     <td className="p-3 font-semibold text-gray-900">{o.customerName}</td>
                     <td className="p-3">{o.customerPhone}</td>
-                    <td className="p-3 max-w-xs truncate">{o.address}</td>
+                    <td className="p-3 max-w-xs">
+                      <div className="truncate">{o.address}</div>
+                      {o.city && (
+                        <div className="text-[11px] text-gray-500">
+                          {o.city}
+                          {o.deliveryCharge ? ` (Delivery: ৳${o.deliveryCharge})` : ''}
+                        </div>
+                      )}
+                    </td>
                     <td className="p-3 max-w-xs">
                       {o.items && o.items.length > 0 ? (
                         <div className="space-y-0.5 text-[11px]">

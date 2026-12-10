@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { prisma } from '@/lib/prisma';
 import { requireAdmin } from '@/lib/admin-auth';
 import { invalidateCacheTags } from '@/lib/cache';
+import { getDeliveryOption } from '@/lib/delivery';
 
 export async function GET() {
   const authError = await requireAdmin();
@@ -28,7 +29,16 @@ export async function GET() {
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { customerName, customerEmail, customerPhone, address, city, notes, items, totalAmount } = body;
+    const {
+      customerName,
+      customerEmail,
+      customerPhone,
+      address,
+      city,
+      deliveryZone,
+      notes,
+      items,
+    } = body;
 
     if (!customerName || !customerPhone || !address || !Array.isArray(items) || items.length === 0) {
       return NextResponse.json(
@@ -104,15 +114,14 @@ export async function POST(request: Request) {
         }
       }
 
-      const computedTotal = normalizedItems.reduce((sum, item) => {
+      const computedSubtotal = normalizedItems.reduce((sum, item) => {
         const prod = productMap.get(item.productId)!;
         return sum + prod.price * item.quantity;
       }, 0);
 
-      const finalTotal =
-        Number.isFinite(Number(totalAmount)) && Number(totalAmount) > 0
-          ? computedTotal
-          : computedTotal;
+      const deliveryOption = getDeliveryOption(deliveryZone || city);
+      const deliveryCharge = deliveryOption.charge;
+      const finalTotal = computedSubtotal + deliveryCharge;
 
       return tx.order.create({
         data: {
@@ -120,7 +129,8 @@ export async function POST(request: Request) {
           customerEmail: customerEmail ? String(customerEmail).trim() : 'guest@figbricks.com',
           customerPhone: String(customerPhone).trim(),
           address: String(address).trim(),
-          city: city ? String(city).trim() : 'Dhaka',
+          city: deliveryOption.label,
+          deliveryCharge,
           notes: notes ? String(notes).trim() : '',
           totalAmount: finalTotal,
           items: {

@@ -16,6 +16,7 @@ const orderSelect = {
   customerPhone: true,
   address: true,
   city: true,
+  deliveryCharge: true,
   notes: true,
   totalAmount: true,
   status: true,
