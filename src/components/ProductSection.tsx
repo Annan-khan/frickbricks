@@ -30,8 +30,8 @@ export default function ProductSection({ title, categorySlug, products }: Produc
 
   return (
     <section className="max-w-7xl mx-auto px-4 py-8 bg-white border-b border-gray-100 last:border-none">
-      <div className="flex items-center justify-between mb-6">
-        <div className="w-20"></div>
+      <div className="flex items-center justify-between gap-2 mb-6">
+        <div className="w-24 sm:w-28"></div>
         <h2 className="text-xl sm:text-2xl font-bold text-gray-900 text-center flex-1">
           <Link
             href={`/products?category=${categorySlug}`}
@@ -40,12 +40,12 @@ export default function ProductSection({ title, categorySlug, products }: Produc
             {title}
           </Link>
         </h2>
-        <div className="w-20 flex justify-end">
+        <div className="w-24 sm:w-28 flex justify-end">
           {products.length > 4 && (
             <button
               type="button"
               onClick={() => setShowAll((prev) => !prev)}
-              className={`text-xs sm:text-sm font-semibold text-gray-700 hover:text-[#d91e18] flex items-center gap-0.5 transition cursor-pointer ${toggleBtnVisibility}`}
+              className={`bg-[#d91e18] hover:bg-[#b81410] !text-white text-xs sm:text-sm font-semibold px-3 py-1.5 rounded-md shadow-sm whitespace-nowrap flex items-center gap-0.5 transition cursor-pointer ${toggleBtnVisibility}`}
             >
               {showAll ? (
                 <>
