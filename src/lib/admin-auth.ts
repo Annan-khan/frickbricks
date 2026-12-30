@@ -14,8 +14,17 @@ function getEnvAdminPassword(): string | null {
 
 function getSessionSecret(fallbackKeySource?: string | null): string | null {
   const explicit = process.env.ADMIN_SESSION_SECRET?.trim();
-  if (explicit && explicit.length >= 16) {
+  if (explicit && explicit.length >= 32) {
     return explicit;
+  }
+  // Require an explicit, high-entropy ADMIN_SESSION_SECRET in production
+  if (process.env.NODE_ENV === 'production') {
+    if (explicit && explicit.length >= 16) {
+      console.warn('ADMIN_SESSION_SECRET should be at least 32 characters in production.');
+      return explicit;
+    }
+    console.error('ADMIN_SESSION_SECRET is missing or too short in production.');
+    return null;
   }
   const source = fallbackKeySource || getEnvAdminPassword();
   if (!source) return null;
@@ -130,7 +139,8 @@ export async function createAdminSessionToken(
   if (!secret) return null;
 
   const expiresAt = Date.now() + ttlSeconds * 1000;
-  const payload = `${expiresAt}.${fingerprint}`;
+  const nonce = crypto.randomBytes(12).toString('hex');
+  const payload = `${expiresAt}.${nonce}.${fingerprint}`;
   const signature = crypto
     .createHmac('sha256', secret)
     .update(`admin:${payload}`)
@@ -157,10 +167,17 @@ export async function verifyAdminSessionToken(
   if (!token) return false;
 
   const parts = token.split('.');
-  if (parts.length !== 3) return false;
+  if (parts.length !== 4) return false;
 
-  const [expiresStr, tokenFingerprint, signature] = parts;
-  if (!expiresStr || !tokenFingerprint || !signature || !/^\d+$/.test(expiresStr)) {
+  const [expiresStr, nonce, tokenFingerprint, signature] = parts;
+  if (
+    !expiresStr ||
+    !nonce ||
+    !/^[a-f0-9]{24}$/.test(nonce) ||
+    !tokenFingerprint ||
+    !signature ||
+    !/^\d+$/.test(expiresStr)
+  ) {
     return false;
   }
 
@@ -184,7 +201,7 @@ export async function verifyAdminSessionToken(
 
   const expectedSig = crypto
     .createHmac('sha256', secret)
-    .update(`admin:${expiresStr}.${tokenFingerprint}`)
+    .update(`admin:${expiresStr}.${nonce}.${tokenFingerprint}`)
     .digest('hex');
 
   const sigBuf = Buffer.from(signature, 'utf8');
@@ -194,13 +211,44 @@ export async function verifyAdminSessionToken(
   return crypto.timingSafeEqual(sigBuf, expectedBuf);
 }
 
+export function isSameOriginRequest(request: Request): boolean {
+  const method = request.method.toUpperCase();
+  if (method === 'GET' || method === 'HEAD' || method === 'OPTIONS') {
+    return true;
+  }
+
+  const origin = request.headers.get('origin');
+  const host = request.headers.get('x-forwarded-host') || request.headers.get('host');
+
+  if (!origin) {
+    // Allow non-browser / server-side calls only if Sec-Fetch-Site is not cross-site
+    const fetchSite = request.headers.get('sec-fetch-site');
+    return fetchSite !== 'cross-site';
+  }
+
+  if (!host) return false;
+  try {
+    const originHost = new URL(origin).host.toLowerCase();
+    return originHost === host.split(',')[0].trim().toLowerCase();
+  } catch {
+    return false;
+  }
+}
+
 export async function isAdminAuthenticated(): Promise<boolean> {
   const cookieStore = await cookies();
   const token = cookieStore.get(ADMIN_COOKIE_NAME)?.value;
   return verifyAdminSessionToken(token);
 }
 
-export async function requireAdmin(): Promise<NextResponse | null> {
+export async function requireAdmin(request?: Request): Promise<NextResponse | null> {
+  if (request && !isSameOriginRequest(request)) {
+    return NextResponse.json(
+      { success: false, message: 'Forbidden: Cross-origin admin request rejected' },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
   const authed = await isAdminAuthenticated();
   if (!authed) {
     return NextResponse.json(
@@ -213,7 +261,8 @@ export async function requireAdmin(): Promise<NextResponse | null> {
 
 export const ADMIN_SESSION_COOKIE_OPTIONS = {
   httpOnly: true,
-  sameSite: 'lax' as const,
+  sameSite: 'strict' as const,
   secure: process.env.NODE_ENV === 'production',
   path: '/',
+  maxAge: SESSION_TTL_SECONDS,
 };

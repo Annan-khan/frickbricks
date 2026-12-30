@@ -5,10 +5,14 @@ import { checkRateLimit, getClientIp } from '@/lib/rate-limit';
 export function proxy(request: NextRequest) {
   const { pathname, searchParams } = request.nextUrl;
 
-  // Prevent search engines from indexing admin routes
+  // Prevent search engines from indexing or framing admin routes
   if (pathname.startsWith('/admin')) {
     const response = NextResponse.next();
     response.headers.set('X-Robots-Tag', 'noindex, nofollow');
+    response.headers.set('X-Frame-Options', 'DENY');
+    response.headers.set('X-Content-Type-Options', 'nosniff');
+    response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+    response.headers.set('Cache-Control', 'no-store');
     return response;
   }
 

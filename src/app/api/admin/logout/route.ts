@@ -1,17 +1,25 @@
 import { NextResponse } from 'next/server';
-import { ADMIN_COOKIE_NAME } from '@/lib/admin-auth';
+import {
+  ADMIN_COOKIE_NAME,
+  ADMIN_SESSION_COOKIE_OPTIONS,
+  isSameOriginRequest,
+} from '@/lib/admin-auth';
 
-export async function POST() {
+export async function POST(request: Request) {
+  if (!isSameOriginRequest(request)) {
+    return NextResponse.json(
+      { success: false, message: 'Forbidden' },
+      { status: 403, headers: { 'Cache-Control': 'no-store' } }
+    );
+  }
+
   const response = NextResponse.json(
     { success: true },
     { headers: { 'Cache-Control': 'no-store' } }
   );
 
   response.cookies.set(ADMIN_COOKIE_NAME, '', {
-    httpOnly: true,
-    sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
-    path: '/',
+    ...ADMIN_SESSION_COOKIE_OPTIONS,
     maxAge: 0,
   });
 

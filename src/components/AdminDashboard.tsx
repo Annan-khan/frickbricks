@@ -507,6 +507,13 @@ export default function AdminDashboard({ onLock }: AdminDashboardProps) {
         setOrders((prev) =>
           prev.map((o) => (o.id === id ? { ...o, status: newStatus } : o))
         );
+        // Refresh products list so restored/deducted stock reflects immediately
+        fetch('/api/products?fresh=1', { cache: 'no-store' })
+          .then((r) => r.json())
+          .then((pRes) => {
+            if (pRes.success) setProducts(pRes.data);
+          })
+          .catch(() => {});
         showMsg('Order status updated!');
       } else {
         showMsg(data.message || 'Failed to update order status', 'error');
@@ -524,6 +531,12 @@ export default function AdminDashboard({ onLock }: AdminDashboardProps) {
       const data = await res.json();
       if (data.success) {
         setOrders((prev) => prev.filter((o) => o.id !== id));
+        fetch('/api/products?fresh=1', { cache: 'no-store' })
+          .then((r) => r.json())
+          .then((pRes) => {
+            if (pRes.success) setProducts(pRes.data);
+          })
+          .catch(() => {});
         showMsg('Order deleted');
       } else {
         showMsg(data.message || 'Failed to delete order', 'error');

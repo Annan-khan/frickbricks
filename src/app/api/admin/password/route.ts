@@ -7,8 +7,10 @@ import {
   verifyAdminPassword,
 } from '@/lib/admin-auth';
 
+const NO_STORE_HEADERS = { 'Cache-Control': 'no-store' };
+
 export async function POST(request: Request) {
-  const authError = await requireAdmin();
+  const authError = await requireAdmin(request);
   if (authError) return authError;
 
   try {
@@ -23,21 +25,28 @@ export async function POST(request: Request) {
     if (!currentPassword || !newPassword) {
       return NextResponse.json(
         { success: false, message: 'Current password and new password are required.' },
-        { status: 400 }
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
-    if (newPassword.length < 6 || newPassword.length > 128) {
+    if (currentPassword.length > 256 || newPassword.length < 6 || newPassword.length > 128) {
       return NextResponse.json(
         { success: false, message: 'New password must be between 6 and 128 characters.' },
-        { status: 400 }
+        { status: 400, headers: NO_STORE_HEADERS }
+      );
+    }
+
+    if (newPassword === currentPassword) {
+      return NextResponse.json(
+        { success: false, message: 'New password must be different from the current password.' },
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
     if (newPassword !== confirmPassword) {
       return NextResponse.json(
         { success: false, message: 'New password and confirmation do not match.' },
-        { status: 400 }
+        { status: 400, headers: NO_STORE_HEADERS }
       );
     }
 
@@ -45,7 +54,7 @@ export async function POST(request: Request) {
     if (!isCurrentValid) {
       return NextResponse.json(
         { success: false, message: 'Current password is incorrect.' },
-        { status: 401 }
+        { status: 401, headers: NO_STORE_HEADERS }
       );
     }
 
@@ -53,7 +62,7 @@ export async function POST(request: Request) {
 
     const response = NextResponse.json(
       { success: true, message: 'Admin password updated successfully.' },
-      { headers: { 'Cache-Control': 'no-store' } }
+      { headers: NO_STORE_HEADERS }
     );
 
     if (freshToken) {
@@ -65,7 +74,7 @@ export async function POST(request: Request) {
     console.error('Update admin password error:', error);
     return NextResponse.json(
       { success: false, message: 'Failed to update admin password.' },
-      { status: 500 }
+      { status: 500, headers: NO_STORE_HEADERS }
     );
   }
 }

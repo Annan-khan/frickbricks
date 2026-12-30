@@ -21,7 +21,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
-  const authError = await requireAdmin();
+  const authError = await requireAdmin(request);
   if (authError) return authError;
 
   try {
@@ -58,7 +58,7 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  const authError = await requireAdmin();
+  const authError = await requireAdmin(request);
   if (authError) return authError;
 
   try {
@@ -118,7 +118,7 @@ export async function PUT(request: Request) {
 }
 
 export async function DELETE(request: Request) {
-  const authError = await requireAdmin();
+  const authError = await requireAdmin(request);
   if (authError) return authError;
 
   try {

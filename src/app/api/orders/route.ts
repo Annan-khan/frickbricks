@@ -162,31 +162,134 @@ export async function POST(request: Request) {
   }
 }
 
+const VALID_ORDER_STATUSES = new Set([
+  'PENDING',
+  'CONFIRMED',
+  'SHIPPED',
+  'DELIVERED',
+  'CANCELLED',
+]);
+
+function aggregateProductQuantities(
+  items: Array<{ productId: string; quantity: number }>
+): Map<string, number> {
+  const qtyByProduct = new Map<string, number>();
+  for (const item of items) {
+    qtyByProduct.set(item.productId, (qtyByProduct.get(item.productId) ?? 0) + item.quantity);
+  }
+  return qtyByProduct;
+}
+
 export async function PUT(request: Request) {
-  const authError = await requireAdmin();
+  const authError = await requireAdmin(request);
   if (authError) return authError;
 
   try {
     const body = await request.json();
-    const { id, status } = body;
+    const id = typeof body?.id === 'string' ? body.id.trim() : '';
+    const status = typeof body?.status === 'string' ? body.status.trim().toUpperCase() : '';
 
     if (!id || !status) {
       return NextResponse.json({ success: false, message: 'ID and status required' }, { status: 400 });
     }
 
-    const updated = await prisma.order.update({
-      where: { id },
-      data: { status },
+    if (!VALID_ORDER_STATUSES.has(status)) {
+      return NextResponse.json({ success: false, message: 'Invalid order status' }, { status: 400 });
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      const existing = await tx.order.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          status: true,
+          items: {
+            select: {
+              productId: true,
+              quantity: true,
+              product: { select: { slug: true, name: true } },
+            },
+          },
+        },
+      });
+
+      if (!existing) {
+        return { notFound: true as const };
+      }
+
+      const qtyByProduct = aggregateProductQuantities(existing.items);
+      let stockChanged = false;
+
+      if (existing.status !== 'CANCELLED' && status === 'CANCELLED') {
+        for (const [productId, qty] of qtyByProduct.entries()) {
+          await tx.product.updateMany({
+            where: { id: productId },
+            data: { stock: { increment: qty } },
+          });
+        }
+        stockChanged = qtyByProduct.size > 0;
+      } else if (existing.status === 'CANCELLED' && status !== 'CANCELLED') {
+        for (const [productId, qty] of qtyByProduct.entries()) {
+          const decremented = await tx.product.updateMany({
+            where: { id: productId, stock: { gte: qty } },
+            data: { stock: { decrement: qty } },
+          });
+          if (decremented.count === 0) {
+            const prodName =
+              existing.items.find((i) => i.productId === productId)?.product?.name || 'Product';
+            throw new Error(`INSUFFICIENT_STOCK:${prodName}`);
+          }
+        }
+        stockChanged = qtyByProduct.size > 0;
+      }
+
+      const updated = await tx.order.update({
+        where: { id },
+        data: { status: status as 'PENDING' | 'CONFIRMED' | 'SHIPPED' | 'DELIVERED' | 'CANCELLED' },
+      });
+
+      const productTags = Array.from(
+        new Set(
+          existing.items
+            .map((i) => i.product?.slug)
+            .filter((s): s is string => Boolean(s))
+            .map((slug) => `product:${slug}`)
+        )
+      );
+
+      return { notFound: false as const, updated, stockChanged, productTags };
     });
 
-    return NextResponse.json({ success: true, data: updated });
+    if (result.notFound) {
+      return NextResponse.json({ success: false, message: 'Order not found' }, { status: 404 });
+    }
+
+    if (result.stockChanged) {
+      invalidateCacheTags(
+        ['products', 'home', ...result.productTags],
+        ['/', '/products']
+      );
+    }
+
+    return NextResponse.json({ success: true, data: result.updated });
   } catch (error: any) {
-    return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+    if (typeof error?.message === 'string' && error.message.startsWith('INSUFFICIENT_STOCK:')) {
+      const productName = error.message.split(':')[1] || 'Item';
+      return NextResponse.json(
+        {
+          success: false,
+          message: `Cannot reactivate order: ${productName} does not have enough stock.`,
+        },
+        { status: 409 }
+      );
+    }
+    console.error('Update order error:', error);
+    return NextResponse.json({ success: false, message: 'Failed to update order' }, { status: 500 });
   }
 }
 
 export async function DELETE(request: Request) {
-  const authError = await requireAdmin();
+  const authError = await requireAdmin(request);
   if (authError) return authError;
 
   try {
@@ -197,18 +300,71 @@ export async function DELETE(request: Request) {
       return NextResponse.json({ success: false, message: 'Order ID required' }, { status: 400 });
     }
 
-    await prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
+      const existing = await tx.order.findUnique({
+        where: { id },
+        select: {
+          id: true,
+          status: true,
+          items: {
+            select: {
+              productId: true,
+              quantity: true,
+              product: { select: { slug: true } },
+            },
+          },
+        },
+      });
+
+      if (!existing) {
+        return { notFound: true as const };
+      }
+
+      let stockChanged = false;
+      if (existing.status !== 'CANCELLED') {
+        const qtyByProduct = aggregateProductQuantities(existing.items);
+        for (const [productId, qty] of qtyByProduct.entries()) {
+          await tx.product.updateMany({
+            where: { id: productId },
+            data: { stock: { increment: qty } },
+          });
+        }
+        stockChanged = qtyByProduct.size > 0;
+      }
+
       await tx.orderItem.deleteMany({
         where: { orderId: id },
       });
       await tx.order.delete({
         where: { id },
       });
+
+      const productTags = Array.from(
+        new Set(
+          existing.items
+            .map((i) => i.product?.slug)
+            .filter((s): s is string => Boolean(s))
+            .map((slug) => `product:${slug}`)
+        )
+      );
+
+      return { notFound: false as const, stockChanged, productTags };
     });
+
+    if (result.notFound) {
+      return NextResponse.json({ success: false, message: 'Order not found' }, { status: 404 });
+    }
+
+    if (result.stockChanged) {
+      invalidateCacheTags(
+        ['products', 'home', ...result.productTags],
+        ['/', '/products']
+      );
+    }
 
     return NextResponse.json({ success: true, message: 'Order deleted successfully' });
   } catch (error: any) {
     console.error('Delete order error:', error);
-    return NextResponse.json({ success: false, message: error.message }, { status: 500 });
+    return NextResponse.json({ success: false, message: 'Failed to delete order' }, { status: 500 });
   }
 }
